@@ -1,0 +1,147 @@
+"""Общие элементы страниц: заголовок, карточки статистики, колонки."""
+
+from __future__ import annotations
+
+import tkinter as tk
+from typing import Callable, Iterable
+
+from ..forms import confirm
+from ..theme import COLORS, font
+from ..widgets import (
+    Avatar,
+    Card,
+    Icon,
+    ScrollFrame,
+    bind_tree,
+    draw_icon,
+    initials,
+    make_button,
+    rounded_rect,
+)
+
+
+class StatCard(Card):
+    def __init__(
+        self,
+        master: tk.Misc,
+        icon: str,
+        value: str | int,
+        label: str,
+        command: Callable | None = None,
+    ):
+        super().__init__(master, padding=14)
+        inner = tk.Frame(self.body, bg=COLORS["card"])
+        inner.pack(fill="x")
+
+        circle = tk.Canvas(
+            inner, width=44, height=44, bg=COLORS["card"], highlightthickness=0
+        )
+        circle.pack(side="left", padx=(0, 10))
+        rounded_rect(circle, 0, 0, 44, 44, 22, fill=COLORS["soft"])
+        draw_icon(circle, icon, 23, COLORS["text"], COLORS["soft"], offset_x=10.5, offset_y=10.5)
+
+        text_box = tk.Frame(inner, bg=COLORS["card"])
+        text_box.pack(side="left", fill="x", expand=True)
+        tk.Label(
+            text_box, text=str(value), bg=COLORS["card"], fg=COLORS["text"],
+            font=font(19, "bold"), anchor="w"
+        ).pack(fill="x")
+        tk.Label(
+            text_box, text=label, bg=COLORS["card"], fg=COLORS["muted"],
+            font=font(9), anchor="w", justify="left"
+        ).pack(fill="x")
+
+        chevron = tk.Canvas(
+            inner, width=16, height=16, bg=COLORS["card"], highlightthickness=0
+        )
+        chevron.pack(side="right")
+        draw_icon(chevron, "chevron", 16, COLORS["muted_light"])
+
+        if command:
+            bind_tree(self, "<Button-1>", lambda _e: command())
+
+
+def stat_row(parent: tk.Misc, items: Iterable[dict]) -> tk.Frame:
+    frame = tk.Frame(parent, bg=COLORS["content"])
+    frame.pack(fill="x", pady=(0, 16))
+    for index, item in enumerate(items):
+        frame.columnconfigure(index, weight=1, uniform="stat")
+        card = StatCard(
+            frame,
+            item["icon"],
+            item["value"],
+            item["label"],
+            item.get("command"),
+        )
+        card.grid(row=0, column=index, sticky="nsew", padx=(0 if index == 0 else 6, 0))
+    return frame
+
+
+class BasePage(tk.Frame):
+    title = ""
+    subtitle = ""
+    nav_key = ""
+
+    def __init__(self, master: tk.Misc, app):
+        super().__init__(master, bg=COLORS["content"])
+        self.app = app
+        self.conn = app.conn
+        self.user = app.current_user
+
+        self.scroll = ScrollFrame(self, bg=COLORS["content"])
+        self.scroll.pack(fill="both", expand=True)
+
+        self.inner = tk.Frame(self.scroll.inner, bg=COLORS["content"])
+        self.inner.pack(fill="both", expand=True, padx=36, pady=(26, 30))
+
+        header = tk.Frame(self.inner, bg=COLORS["content"])
+        header.pack(fill="x", pady=(0, 18))
+        titles = tk.Frame(header, bg=COLORS["content"])
+        titles.pack(side="left", fill="x", expand=True)
+        tk.Label(
+            titles, text=self.title, bg=COLORS["content"], fg=COLORS["text"],
+            font=font(24, "bold"), anchor="w"
+        ).pack(fill="x")
+        if self.subtitle:
+            tk.Label(
+                titles, text=self.subtitle, bg=COLORS["content"], fg=COLORS["muted"],
+                font=font(10), anchor="w"
+            ).pack(fill="x", pady=(2, 0))
+        Avatar(
+            header, initials(self.user["full_name"]), size=46, bg=COLORS["content"]
+        ).pack(side="right", pady=(2, 0))
+
+        self.content = tk.Frame(self.inner, bg=COLORS["content"])
+        self.content.pack(fill="both", expand=True)
+
+        self.refresh()
+
+    def refresh(self) -> None:
+        for child in self.content.winfo_children():
+            child.destroy()
+        self.render()
+        self.scroll.scroll_to_top()
+
+    def render(self) -> None:  # pragma: no cover - переопределяется
+        raise NotImplementedError
+
+    # -- помощники --------------------------------------------------------
+
+    def two_columns(self) -> tuple[tk.Frame, tk.Frame]:
+        grid = tk.Frame(self.content, bg=COLORS["content"])
+        grid.pack(fill="both", expand=True)
+        grid.columnconfigure(0, weight=1, uniform="column")
+        grid.columnconfigure(1, weight=1, uniform="column")
+        left = tk.Frame(grid, bg=COLORS["content"])
+        left.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+        right = tk.Frame(grid, bg=COLORS["content"])
+        right.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
+        return left, right
+
+    def confirm_delete(self, message: str) -> bool:
+        return confirm(self, "Подтверждение удаления", message)
+
+    def add_button(
+        self, parent: tk.Misc, text: str, command: Callable, style: str = "primary"
+    ) -> tk.Button:
+        return make_button(parent, text, command, style=style)
