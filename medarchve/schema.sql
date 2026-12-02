@@ -1,0 +1,86 @@
+-- Схема базы данных приложения «МедАрхив».
+-- Восемь таблиц по техническому заданию. Идентификаторы английские,
+-- соответствие полям ТЗ описано в README.
+
+CREATE TABLE IF NOT EXISTS users (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    login         TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    full_name     TEXT NOT NULL,
+    birth_date    TEXT,
+    phone         TEXT,
+    created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS doctors (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    full_name      TEXT NOT NULL,
+    specialization TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS medications (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT NOT NULL,
+    description TEXT
+);
+
+CREATE TABLE IF NOT EXISTS visits (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    doctor_id       INTEGER NOT NULL REFERENCES doctors(id) ON DELETE RESTRICT,
+    visit_date      TEXT,
+    conclusion      TEXT,
+    recommendations TEXT
+);
+
+CREATE TABLE IF NOT EXISTS diagnoses (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    visit_id     INTEGER REFERENCES visits(id) ON DELETE CASCADE,
+    name         TEXT NOT NULL,
+    diagnosed_at TEXT,
+    description  TEXT
+);
+
+CREATE TABLE IF NOT EXISTS analyses (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    visit_id      INTEGER REFERENCES visits(id) ON DELETE SET NULL,
+    name          TEXT NOT NULL,
+    place         TEXT,
+    analysis_date TEXT,
+    result        TEXT,
+    norm          TEXT
+);
+
+CREATE TABLE IF NOT EXISTS documents (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    visit_id    INTEGER NOT NULL REFERENCES visits(id) ON DELETE CASCADE,
+    doc_type    TEXT NOT NULL,
+    uploaded_at TEXT NOT NULL,
+    description TEXT,
+    file_name   TEXT,
+    file_data   BLOB
+);
+
+CREATE TABLE IF NOT EXISTS prescriptions (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    visit_id      INTEGER NOT NULL REFERENCES visits(id) ON DELETE CASCADE,
+    medication_id INTEGER NOT NULL REFERENCES medications(id) ON DELETE RESTRICT,
+    dose          TEXT NOT NULL,
+    frequency     TEXT NOT NULL,
+    start_date    TEXT NOT NULL,
+    end_date      TEXT,
+    description   TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_visits_user ON visits(user_id);
+CREATE INDEX IF NOT EXISTS idx_visits_doctor ON visits(doctor_id);
+CREATE INDEX IF NOT EXISTS idx_visits_date ON visits(visit_date);
+CREATE INDEX IF NOT EXISTS idx_diagnoses_user ON diagnoses(user_id);
+CREATE INDEX IF NOT EXISTS idx_diagnoses_visit ON diagnoses(visit_id);
+CREATE INDEX IF NOT EXISTS idx_analyses_user ON analyses(user_id);
+CREATE INDEX IF NOT EXISTS idx_analyses_visit ON analyses(visit_id);
+CREATE INDEX IF NOT EXISTS idx_documents_visit ON documents(visit_id);
+CREATE INDEX IF NOT EXISTS idx_prescriptions_visit ON prescriptions(visit_id);
+CREATE INDEX IF NOT EXISTS idx_prescriptions_medication ON prescriptions(medication_id);
