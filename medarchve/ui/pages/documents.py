@@ -176,7 +176,12 @@ class DocumentsPage(BasePage):
         path = folder / safe_name
         try:
             path.write_bytes(data)
-            os.startfile(str(path))
+            if hasattr(os, "startfile"):
+                os.startfile(str(path))
+            else:
+                import webbrowser
+
+                webbrowser.open(path.as_uri())
         except OSError as exc:
             show_error(self, f"Не удалось открыть файл: {exc}")
 

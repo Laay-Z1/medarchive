@@ -165,7 +165,7 @@ class MedArchiveApp(tk.Tk):
         self.title("МедАрхив — личная медицинская история")
         self.configure(bg=COLORS["content"])
         init_styles(self)
-        self.minsize(1080, 700)
+        self.minsize(1080, 720)
         self._center(1210, 800)
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.show_auth()

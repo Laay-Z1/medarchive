@@ -19,7 +19,7 @@ class AuthScreen(tk.Frame):
         self.mode = "login"
         self.error_text = ""
 
-        self.card = Card(self, padding=32, radius=22)
+        self.card = Card(self, padding=20, radius=22)
         self.card.configure(width=470)
         self.card.place(relx=0.5, rely=0.5, anchor="center")
         self.render()
@@ -31,18 +31,18 @@ class AuthScreen(tk.Frame):
         for child in body.winfo_children():
             child.destroy()
 
-        logo = tk.Canvas(body, width=54, height=54, bg=COLORS["card"], highlightthickness=0)
+        logo = tk.Canvas(body, width=40, height=40, bg=COLORS["card"], highlightthickness=0)
         logo.pack()
-        draw_icon(logo, "heart", 54, "#F87171")
+        draw_icon(logo, "heart", 40, "#F87171")
 
         tk.Label(
             body, text="МедАрхив", bg=COLORS["card"], fg=COLORS["text"],
-            font=font(21, "bold")
-        ).pack(pady=(4, 0))
+            font=font(19, "bold")
+        ).pack(pady=(2, 0))
         tk.Label(
             body, text="Ваша медицинская история всегда под рукой",
             bg=COLORS["card"], fg=COLORS["muted"], font=font(9)
-        ).pack(pady=(2, 18))
+        ).pack(pady=(2, 8))
 
         if self.mode == "login":
             self._render_login(body)
@@ -90,20 +90,27 @@ class AuthScreen(tk.Frame):
         tk.Label(
             body, text="Создайте личную учётную запись — данные видны только вам.",
             bg=COLORS["card"], fg=COLORS["muted"], font=font(9), anchor="w"
-        ).pack(fill="x", pady=(2, 14))
+        ).pack(fill="x", pady=(2, 8))
 
         self.login_entry = self._field(body, "Логин", "3–32 символа, латиница и цифры")
         self.password_entry = self._field(body, "Пароль", "Не менее 6 символов", show="•")
-        self.repeat_entry = self._field(body, "Повторите пароль", "Ещё раз")
+        self.repeat_entry = self._field(body, "Повторите пароль", "", show="•")
 
-        self.full_name_entry = self._field(body, "ФИО", "Фамилия Имя Отчество")
-        self.birth_entry = self._field(body, "Дата рождения", "ДД.ММ.ГГГГ")
-        self.phone_entry = self._field(body, "Телефон", "+7 (999) 123-45-67")
+        self.full_name_entry = self._field(body, "ФИО", "")
+
+        row = tk.Frame(body, bg=COLORS["card"])
+        row.pack(fill="x")
+        birth_box = tk.Frame(row, bg=COLORS["card"])
+        birth_box.pack(side="left", fill="x", expand=True, padx=(0, 5))
+        phone_box = tk.Frame(row, bg=COLORS["card"])
+        phone_box.pack(side="left", fill="x", expand=True, padx=(5, 0))
+        self.birth_entry = self._field(birth_box, "Дата рождения", "ДД.ММ.ГГГГ")
+        self.phone_entry = self._field(phone_box, "Телефон", "+7 (999) 123-45-67")
 
         self._error_label(body)
 
         make_button(body, "Зарегистрироваться и войти", self.do_register).pack(
-            fill="x", pady=(10, 6)
+            fill="x", pady=(8, 4)
         )
         make_button(
             body, "У меня уже есть аккаунт", lambda: self.switch("login"),
@@ -118,7 +125,7 @@ class AuthScreen(tk.Frame):
         self, parent: tk.Frame, label: str, hint: str, show: str | None = None
     ) -> tk.Entry:
         block = tk.Frame(parent, bg=COLORS["card"])
-        block.pack(fill="x", pady=(0, 9))
+        block.pack(fill="x", pady=(0, 6))
         tk.Label(
             block, text=label, bg=COLORS["card"], fg=COLORS["text"],
             font=font(9, "bold"), anchor="w"
@@ -126,11 +133,12 @@ class AuthScreen(tk.Frame):
         entry = form_entry(block)
         if show:
             entry.configure(show=show)
-        entry.pack(fill="x", pady=(4, 0))
-        tk.Label(
-            block, text=hint, bg=COLORS["card"], fg=COLORS["muted_light"],
-            font=font(8), anchor="w"
-        ).pack(fill="x", pady=(2, 0)) if hint else None
+        entry.pack(fill="x", pady=(3, 0))
+        if hint:
+            tk.Label(
+                block, text=hint, bg=COLORS["card"], fg=COLORS["muted_light"],
+                font=font(8), anchor="w"
+            ).pack(fill="x", pady=(1, 0))
         return entry
 
     def _error_label(self, parent: tk.Frame) -> None:
