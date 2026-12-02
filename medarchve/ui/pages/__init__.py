@@ -1,5 +1,6 @@
 """Страницы приложения."""
 
+from .documents import DocumentsPage
 from .home import HomePage
 from .medcard import MedcardPage
 from .meds import MedsPage
@@ -10,4 +11,5 @@ PAGES = {
     "medcard": MedcardPage,
     "meds": MedsPage,
     "plan": PlanPage,
+    "documents": DocumentsPage,
 }
