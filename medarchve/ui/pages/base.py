@@ -137,7 +137,7 @@ class BasePage(tk.Frame):
 
     def update_identity(self) -> None:
         """Обновляет данные пользователя после редактирования профиля."""
-        from .. import auth as auth_module
+        from ... import auth as auth_module
 
         user = auth_module.get_user(self.app.conn, int(self.user["id"]))
         if user is not None:
