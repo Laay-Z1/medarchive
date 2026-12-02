@@ -387,8 +387,8 @@ class Card(tk.Canvas):
             bg=parent_bg,
             highlightthickness=0,
             bd=0,
-            width=10,
-            height=10,
+            width=100,
+            height=200,
             **kwargs,
         )
         self._padding = padding

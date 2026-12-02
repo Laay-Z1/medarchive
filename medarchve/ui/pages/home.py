@@ -1,11 +1,14 @@
-"""Заглушка главной страницы (наполняется на следующем этапе)."""
+"""Главная страница: сводка, события и напоминания."""
 
 from __future__ import annotations
 
 import tkinter as tk
 
+from ... import repository
+from ...validators import format_date, human_days
 from ..theme import COLORS, font
-from .base import BasePage
+from ..widgets import Card, card_header, empty_state, list_row, make_button, rounded_rect
+from .base import BasePage, stat_row
 
 
 class HomePage(BasePage):
@@ -13,11 +16,167 @@ class HomePage(BasePage):
     subtitle = "Краткая сводка медицинской информации"
     nav_key = "home"
 
+    def page_title(self) -> str:
+        parts = (self.user["full_name"] or "").split()
+        name = parts[1] if len(parts) > 1 else (parts[0] if parts else self.user["login"])
+        return f"Здравствуйте, {name}!"
+
+    def page_subtitle(self) -> str:
+        return "Ваш медицинский архив"
+
     def render(self) -> None:
-        tk.Label(
+        counts = repository.dashboard_counts(self.conn, int(self.user["id"]))
+        recent = repository.recent_events(self.conn, int(self.user["id"]), limit=4)
+        upcoming = repository.upcoming_events(self.conn, int(self.user["id"]), limit=4)
+        active = repository.list_prescriptions(
+            self.conn, int(self.user["id"]), repository.ACTIVE
+        )
+
+        stat_row(
             self.content,
-            text="Главная страница находится в разработке.",
-            bg=COLORS["content"],
-            fg=COLORS["muted"],
-            font=font(11),
-        ).pack(anchor="w")
+            [
+                {
+                    "icon": "plus",
+                    "value": counts["diagnoses"],
+                    "label": "Диагнозы",
+                    "command": lambda: self.go("medcard"),
+                },
+                {
+                    "icon": "flask",
+                    "value": counts["analyses"],
+                    "label": "Анализы",
+                    "command": lambda: self.go("medcard"),
+                },
+                {
+                    "icon": "stethoscope",
+                    "value": counts["visits"],
+                    "label": "Посещения",
+                    "command": lambda: self.go("medcard"),
+                },
+                {
+                    "icon": "pill",
+                    "value": counts["active_prescriptions"],
+                    "label": "Активных назначений",
+                    "command": lambda: self.go("meds"),
+                },
+            ],
+        )
+
+        left, right = self.two_columns()
+        self._recent_card(left, recent)
+        self._medcard_summary(left, counts)
+        self._upcoming_card(right, upcoming)
+        self._reminders_card(right, active)
+
+    # -- блоки ------------------------------------------------------------
+
+    def _recent_card(self, parent: tk.Frame, events: list[dict]) -> None:
+        card = Card(parent, padding=18)
+        card.pack(fill="x", pady=(0, 16))
+        card_header(
+            card.body, "Последние события", "Все события →", lambda: self.go("medcard")
+        )
+        if not events:
+            empty_state(card.body, "Пока нет сохранённых событий.")
+            return
+        for event in events:
+            good = event["badge"] in ("Результат", "Заключение", "Документ")
+            background = COLORS["green_soft"] if good else COLORS["amber_soft"]
+            foreground = COLORS["green"] if good else COLORS["amber"]
+            list_row(
+                card.body,
+                title=event["title"],
+                subtitle=f"{format_date(event['date'])} · {event['subtitle']}",
+                icon=event["icon"],
+                badge=(event["badge"], background, foreground),
+                on_click=lambda page=event["page"]: self.go(page),
+            )
+
+    def _medcard_summary(self, parent: tk.Frame, counts: dict) -> None:
+        card = Card(parent, padding=18)
+        card.pack(fill="x", pady=(0, 16))
+        card_header(
+            card.body,
+            "Медицинская карта",
+            "Посмотреть всю историю →",
+            lambda: self.go("medcard"),
+        )
+        row = tk.Frame(card.body, bg=COLORS["card"])
+        row.pack(fill="x", pady=(4, 0))
+
+        folder = tk.Canvas(
+            row, width=68, height=58, bg=COLORS["card"], highlightthickness=0
+        )
+        folder.pack(side="left", padx=(8, 16))
+        folder.create_polygon(
+            4, 16, 26, 16, 32, 23, 64, 23, 64, 52, 4, 52,
+            fill="#F8C84A", outline="#EDB62C", width=1, smooth=False
+        )
+        folder.create_polygon(
+            4, 16, 26, 16, 32, 23, 4, 23,
+            fill="#FBD874", outline=""
+        )
+
+        lines = tk.Frame(row, bg=COLORS["card"])
+        lines.pack(side="left", fill="x", expand=True, pady=4)
+        for icon, text, value in (
+            ("flask", "Анализы", counts["analyses"]),
+            ("plus", "Диагнозы", counts["diagnoses"]),
+            ("stethoscope", "Посещения", counts["visits"]),
+        ):
+            line = tk.Frame(lines, bg=COLORS["card"])
+            line.pack(fill="x", pady=2)
+            tk.Label(
+                line, text="•", bg=COLORS["card"], fg=COLORS["text"], font=font(10)
+            ).pack(side="left", padx=(0, 6))
+            tk.Label(
+                line, text=f"{text}: {value}", bg=COLORS["card"], fg=COLORS["text"],
+                font=font(10), anchor="w"
+            ).pack(side="left")
+
+    def _upcoming_card(self, parent: tk.Frame, events: list[dict]) -> None:
+        card = Card(parent, padding=18)
+        card.pack(fill="x", pady=(0, 16))
+        card_header(card.body, "Ближайшие события", "Все →", lambda: self.go("plan"))
+        if not events:
+            empty_state(card.body, "Ближайших событий нет.")
+            return
+        for event in events:
+            days = human_days(event["date"])
+            near = days in ("сегодня", "завтра")
+            list_row(
+                card.body,
+                title=event["title"],
+                subtitle=f"{format_date(event['date'])} · {event['subtitle']}",
+                icon=event["icon"],
+                badge=(
+                    days,
+                    COLORS["amber_soft"] if near else COLORS["soft"],
+                    COLORS["amber"] if near else COLORS["muted"],
+                ),
+                on_click=lambda page=event["page"]: self.go(page),
+            )
+
+    def _reminders_card(self, parent: tk.Frame, active: list) -> None:
+        card = Card(parent, padding=18)
+        card.pack(fill="x", pady=(0, 16))
+        card_header(card.body, "Напоминания", "Все →", lambda: self.go("meds"))
+        if not active:
+            empty_state(card.body, "Активных назначений нет.")
+            return
+        for row in active[:3]:
+            end = format_date(row["end_date"], "бессрочно")
+            list_row(
+                card.body,
+                title=row["medication_name"],
+                subtitle=f"{row['dose']} · {row['frequency']}",
+                icon="pill",
+                right=f"курс до {end}",
+                on_click=lambda: self.go("meds"),
+            )
+        make_button(
+            card.body,
+            "Открыть лекарства",
+            lambda: self.go("meds"),
+            style="secondary",
+        ).pack(fill="x", pady=(10, 0))

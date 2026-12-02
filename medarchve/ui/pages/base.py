@@ -99,12 +99,12 @@ class BasePage(tk.Frame):
         titles = tk.Frame(header, bg=COLORS["content"])
         titles.pack(side="left", fill="x", expand=True)
         tk.Label(
-            titles, text=self.title, bg=COLORS["content"], fg=COLORS["text"],
+            titles, text=self.page_title(), bg=COLORS["content"], fg=COLORS["text"],
             font=font(24, "bold"), anchor="w"
         ).pack(fill="x")
-        if self.subtitle:
+        if self.page_subtitle():
             tk.Label(
-                titles, text=self.subtitle, bg=COLORS["content"], fg=COLORS["muted"],
+                titles, text=self.page_subtitle(), bg=COLORS["content"], fg=COLORS["muted"],
                 font=font(10), anchor="w"
             ).pack(fill="x", pady=(2, 0))
         Avatar(
@@ -124,6 +124,16 @@ class BasePage(tk.Frame):
 
     def render(self) -> None:  # pragma: no cover - переопределяется
         raise NotImplementedError
+
+    def page_title(self) -> str:
+        return self.title
+
+    def page_subtitle(self) -> str:
+        return self.subtitle
+
+    def go(self, key: str) -> None:
+        """Переход в другой раздел приложения."""
+        self.app.screen.navigate(key)
 
     # -- помощники --------------------------------------------------------
 
