@@ -236,15 +236,31 @@ class AnalysisDialog(FormDialog):
         self.name_entry = form_entry(
             self.form, analysis["name"] if analysis else ""
         )
+        self.add_field("Название анализа", self.name_entry, required=True)
+
+        place_column, date_column = self.inline_columns(2)
         self.place_entry = form_entry(
-            self.form, (analysis["place"] or "") if analysis else ""
+            place_column, (analysis["place"] or "") if analysis else ""
         )
         self.date_entry = form_entry(
-            self.form,
+            date_column,
             format_date(analysis["analysis_date"])
             if analysis and analysis["analysis_date"]
             else format_date(today_iso()),
         )
+        self.add_field(
+            "Место проведения",
+            self.place_entry,
+            "например, поликлиника №1",
+            parent=place_column,
+        )
+        self.add_field(
+            "Дата анализа",
+            self.date_entry,
+            "ДД.ММ.ГГГГ, можно не заполнять",
+            parent=date_column,
+        )
+
         self.visit_choice = Choice(
             self.form,
             _visit_options(conn, user_id),
@@ -258,13 +274,6 @@ class AnalysisDialog(FormDialog):
             self.form, (analysis["norm"] or "") if analysis else ""
         )
 
-        self.add_field("Название анализа", self.name_entry, required=True)
-        self.add_inline_fields(
-            [
-                ("Место проведения", self.place_entry, None),
-                ("Дата анализа", self.date_entry, "ДД.ММ.ГГГГ"),
-            ]
-        )
         self.add_field("Посещение", self.visit_choice)
         self.add_field("Результат", self.result_entry)
         self.add_field("Норма", self.norm_entry)
@@ -324,41 +333,60 @@ class PrescriptionDialog(FormDialog):
             medication_row, "+ Лекарство", self._new_medication, style="secondary"
         ).pack(side="right", padx=(6, 0))
 
+        self.add_field("Посещение", visit_row, required=True)
+        self.add_field("Лекарство", medication_row, required=True)
+
+        dose_column, frequency_column = self.inline_columns(2)
         self.dose_entry = form_entry(
-            self.form, prescription["dose"] if prescription else ""
+            dose_column, prescription["dose"] if prescription else ""
         )
         self.frequency_entry = form_entry(
-            self.form, prescription["frequency"] if prescription else ""
+            frequency_column, prescription["frequency"] if prescription else ""
         )
+        self.add_field(
+            "Дозировка",
+            self.dose_entry,
+            "например, 100 мг",
+            required=True,
+            parent=dose_column,
+        )
+        self.add_field(
+            "Кратность приёма",
+            self.frequency_entry,
+            "например, 1 раз в день",
+            required=True,
+            parent=frequency_column,
+        )
+
+        start_column, end_column = self.inline_columns(2)
         self.start_entry = form_entry(
-            self.form,
+            start_column,
             format_date(prescription["start_date"])
             if prescription
             else format_date(today_iso()),
         )
         self.end_entry = form_entry(
-            self.form,
+            end_column,
             format_date(prescription["end_date"])
             if prescription and prescription["end_date"]
             else "",
         )
-        self.description_entry = form_text(
-            self.form, (prescription["description"] or "") if prescription else "", height=2
+        self.add_field(
+            "Дата начала",
+            self.start_entry,
+            "ДД.ММ.ГГГГ",
+            required=True,
+            parent=start_column,
+        )
+        self.add_field(
+            "Дата окончания",
+            self.end_entry,
+            "необязательно, ДД.ММ.ГГГГ",
+            parent=end_column,
         )
 
-        self.add_field("Посещение", visit_row, required=True)
-        self.add_field("Лекарство", medication_row, required=True)
-        self.add_inline_fields(
-            [
-                ("Дозировка", self.dose_entry, "например, 100 мг"),
-                ("Кратность приёма", self.frequency_entry, "например, 1 раз в день"),
-            ]
-        )
-        self.add_inline_fields(
-            [
-                ("Дата начала", self.start_entry, "ДД.ММ.ГГГГ"),
-                ("Дата окончания", self.end_entry, "ДД.ММ.ГГГГ"),
-            ]
+        self.description_entry = form_text(
+            self.form, (prescription["description"] or "") if prescription else "", height=2
         )
         self.add_field("Дополнительные указания", self.description_entry)
 

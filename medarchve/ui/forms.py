@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import tkinter as tk
 from tkinter import ttk
-from typing import Callable, Iterable, Sequence
+from typing import Iterable
 
 from ..auth import AuthError
 from ..repository import RepositoryError
@@ -73,10 +73,10 @@ class FormDialog(tk.Toplevel):
         widget: tk.Widget,
         hint: str | None = None,
         required: bool = False,
+        parent: tk.Misc | None = None,
     ) -> tk.Widget:
-        block = tk.Frame(self.form, bg=COLORS["card"])
-        block.pack(fill="x", pady=(0, 10))
-        title_row = tk.Frame(block, bg=COLORS["card"])
+        container = parent if parent is not None else self.form
+        title_row = tk.Frame(container, bg=COLORS["card"])
         title_row.pack(fill="x")
         tk.Label(
             title_row,
@@ -86,37 +86,36 @@ class FormDialog(tk.Toplevel):
             font=font(9, "bold"),
             anchor="w",
         ).pack(side="left")
+        widget.pack(fill="x", pady=(4, 0))
         if hint:
             tk.Label(
-                title_row,
+                container,
                 text=hint,
                 bg=COLORS["card"],
                 fg=COLORS["muted_light"],
                 font=font(8),
-                anchor="e",
-            ).pack(side="right")
-        widget.pack(fill="x", pady=(4, 0))
+                anchor="w",
+            ).pack(fill="x", pady=(2, 0))
+        if parent is None:
+            tk.Frame(container, height=10, bg=COLORS["card"]).pack(fill="x")
         return widget
 
-    def add_inline_fields(self, items: Sequence[tuple[str, tk.Widget, str | None]]) -> None:
+    def inline_columns(self, count: int = 2) -> list[tk.Frame]:
+        """Создаёт колонки для полей, стоящих в одной строке."""
         block = tk.Frame(self.form, bg=COLORS["card"])
         block.pack(fill="x", pady=(0, 10))
-        for index, (label, widget, hint) in enumerate(items):
+        columns: list[tk.Frame] = []
+        for index in range(count):
             column = tk.Frame(block, bg=COLORS["card"])
-            column.grid(row=0, column=index, sticky="ew", padx=(0, 8) if index == 0 else (8, 0))
+            column.grid(
+                row=0,
+                column=index,
+                sticky="new",
+                padx=(0, 8) if index == 0 else (8, 0),
+            )
             block.columnconfigure(index, weight=1, uniform="inline")
-            title_row = tk.Frame(column, bg=COLORS["card"])
-            title_row.pack(fill="x")
-            tk.Label(
-                title_row, text=label, bg=COLORS["card"], fg=COLORS["text"],
-                font=font(9, "bold"), anchor="w"
-            ).pack(side="left")
-            if hint:
-                tk.Label(
-                    title_row, text=hint, bg=COLORS["card"],
-                    fg=COLORS["muted_light"], font=font(8), anchor="e"
-                ).pack(side="right")
-            widget.pack(fill="x", pady=(4, 0))
+            columns.append(column)
+        return columns
 
     # -- показ и сохранение ----------------------------------------------
 
