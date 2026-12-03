@@ -46,7 +46,7 @@ class DocumentsPage(BasePage):
             self.content,
             [
                 {"icon": "document", "value": len(documents), "label": "Всего документов"},
-                {"icon": "folder", "value": len(types), "label": "Типов документов"},
+                {"icon": "save", "value": len(types), "label": "Типов документов"},
                 {"icon": "save", "value": with_files, "label": "С файлами"},
                 {
                     "icon": "calendar",
