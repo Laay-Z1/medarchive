@@ -8,7 +8,7 @@ from ... import repository
 from ...validators import format_date, human_days
 from ..dialogs import AnalysisDialog
 from ..theme import COLORS, font
-from ..widgets import Card, card_header, draw_icon, empty_state, list_row, rounded_rect
+from ..widgets import Card, card_header, draw_circle, draw_icon, empty_state, list_row
 from .base import BasePage, stat_row
 
 
@@ -63,7 +63,7 @@ class PlanPage(BasePage):
             row, width=48, height=48, bg=COLORS["card"], highlightthickness=0
         )
         icon_box.pack(side="left", padx=(0, 12))
-        rounded_rect(icon_box, 0, 0, 48, 48, 24, fill=COLORS["green_soft"])
+        draw_circle(icon_box, 48, COLORS["green_soft"])
         draw_icon(
             icon_box, stage["icon"], 24, COLORS["green"], COLORS["green_soft"],
             offset_x=12, offset_y=12

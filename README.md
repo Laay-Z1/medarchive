@@ -113,7 +113,8 @@ medarchive/
 
 Иконки интерфейса взяты из готового SVG-набора. Так как Tkinter не показывает
 SVG напрямую, из них заранее собраны прозрачные PNG нужных размеров и цветов.
-Исходники лежат в `medarchve/ui/assets/icons/svg/`, готовые файлы — в
+Там же лежат сглаженные круглые подложки под иконки. Исходники находятся в
+`medarchve/ui/assets/icons/svg/`, готовые файлы — в
 `medarchve/ui/assets/icons/png/`. Пересобрать их можно командой
 `python -X utf8 tools/render_icons.py` (нужен установленный Microsoft Edge).
 

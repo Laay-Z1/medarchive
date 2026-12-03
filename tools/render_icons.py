@@ -65,6 +65,15 @@ COMBOS: dict[str, list[tuple[int, str]]] = {
 
 MONOCHROME = set(COMBOS) - {"folder", "main_icon"}
 
+# Круги-подложки под иконки: сглаженные края без «лесенки».
+CIRCLE_COMBOS: list[tuple[int, str]] = [
+    (24, "e9ebee"),
+    (30, "f3f4f6"),
+    (44, "f3f4f6"),
+    (46, "d9d9d9"),
+    (48, "e7f8ee"),
+]
+
 EDGE_CANDIDATES = (
     Path(os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)"))
     / "Microsoft"
@@ -100,6 +109,17 @@ def tint(svg: str, color: str) -> str:
         svg = svg.replace(f'fill="{old}"', f'fill="#{color}"')
         svg = svg.replace(f'stroke="{old}"', f'stroke="#{color}"')
     return svg
+
+
+def circle_svg(size: int, color: str) -> str:
+    radius = size / 2 - 0.5
+    center = size / 2
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" '
+        f'viewBox="0 0 {size} {size}">'
+        f'<circle cx="{center}" cy="{center}" r="{radius}" fill="#{color}"/>'
+        "</svg>"
+    )
 
 
 def build_html(svg: str, size: int) -> str:
@@ -200,12 +220,26 @@ def main() -> None:
                     continue
                 print(f"OK  {out.name}")
 
+        for size, color in CIRCLE_COMBOS:
+            out = PNG_DIR / f"circle__{size}__{color}.png"
+            try:
+                render(edge, workdir, profile, circle_svg(size, color), size, out)
+                width, height = png_size(out)
+                if (width, height) != (size, size):
+                    errors.append(f"{out.name}: {width}x{height}")
+                    continue
+            except (subprocess.TimeoutExpired, SystemExit) as exc:
+                errors.append(f"{out.name}: {exc}")
+                continue
+            print(f"OK  {out.name}")
+
     if errors:
         print("\nОшибки:")
         for error in errors:
             print(" -", error)
         raise SystemExit(1)
-    print(f"\nГотово: {sum(len(v) for v in COMBOS.values())} PNG")
+    total = sum(len(v) for v in COMBOS.values()) + len(CIRCLE_COMBOS)
+    print(f"\nГотово: {total} PNG")
 
 
 if __name__ == "__main__":

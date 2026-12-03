@@ -10,13 +10,13 @@ from ..theme import COLORS, font
 from ..widgets import (
     Avatar,
     Card,
-    Icon,
     ScrollFrame,
+    Tooltip,
     bind_tree,
+    draw_circle,
     draw_icon,
     initials,
     make_button,
-    rounded_rect,
 )
 
 
@@ -37,7 +37,7 @@ class StatCard(Card):
             inner, width=44, height=44, bg=COLORS["card"], highlightthickness=0
         )
         circle.pack(side="left", padx=(0, 10))
-        rounded_rect(circle, 0, 0, 44, 44, 22, fill=COLORS["soft"])
+        draw_circle(circle, 44, COLORS["soft"])
         draw_icon(circle, icon, 23, COLORS["text"], COLORS["soft"], offset_x=10.5, offset_y=10.5)
 
         text_box = tk.Frame(inner, bg=COLORS["card"])
@@ -58,6 +58,7 @@ class StatCard(Card):
             chevron.pack(side="right")
             draw_icon(chevron, "chevron", 16, COLORS["muted_light"])
             bind_tree(self, "<Button-1>", lambda _e: command())
+            Tooltip(self, "Открыть раздел")
 
 
 def stat_row(parent: tk.Misc, items: Iterable[dict]) -> tk.Frame:
@@ -107,7 +108,11 @@ class BasePage(tk.Frame):
                 font=font(10), anchor="w"
             ).pack(fill="x", pady=(2, 0))
         self.avatar = Avatar(
-            header, initials(self.user["full_name"]), size=46, bg=COLORS["content"]
+            header,
+            initials(self.user["full_name"]),
+            size=46,
+            bg=COLORS["content"],
+            tooltip=self.user["full_name"],
         )
         self.avatar.pack(side="right", pady=(2, 0))
         self.content = tk.Frame(self.inner, bg=COLORS["content"])
@@ -143,6 +148,7 @@ class BasePage(tk.Frame):
             self.user = user
             self.app.current_user = user
             self.avatar.set_text(initials(user["full_name"]))
+            self.avatar.set_tooltip(user["full_name"])
 
     # -- помощники --------------------------------------------------------
 

@@ -105,6 +105,105 @@ def _load_icon(asset: str, size: int, color: str) -> tk.PhotoImage | None:
     return photo
 
 
+class Tooltip:
+    """Всплывающая подсказка при наведении на элемент."""
+
+    def __init__(self, widget: tk.Misc, text: str, delay: int = 450):
+        self.widget = widget
+        self.text = text
+        self.delay = delay
+        self._after_id: str | None = None
+        self._window: tk.Toplevel | None = None
+        widget.bind("<Enter>", self._schedule, add="+")
+        widget.bind("<Leave>", self._hide, add="+")
+        widget.bind("<ButtonPress>", self._hide, add="+")
+        widget.bind("<Destroy>", self._hide, add="+")
+
+    def set_text(self, text: str) -> None:
+        self.text = text
+        if self._window is not None:
+            self._hide()
+            self._schedule()
+
+    def _schedule(self, _event=None) -> None:
+        self._cancel()
+        self._after_id = self.widget.after(self.delay, self._show)
+
+    def _show(self) -> None:
+        self._after_id = None
+        if self._window is not None or not self.text:
+            return
+        try:
+            if not self.widget.winfo_exists():
+                return
+        except tk.TclError:
+            return
+        x = self.widget.winfo_pointerx() + 14
+        y = self.widget.winfo_pointery() + 16
+        window = tk.Toplevel(self.widget)
+        window.wm_overrideredirect(True)
+        window.attributes("-topmost", True)
+        window.configure(bg=COLORS["border"])
+        tk.Label(
+            window,
+            text=self.text,
+            bg=COLORS["text"],
+            fg=COLORS["white"],
+            font=font(8),
+            padx=8,
+            pady=4,
+        ).pack(padx=1, pady=1)
+        window.update_idletasks()
+        width = window.winfo_reqwidth()
+        screen_width = window.winfo_screenwidth()
+        if x + width > screen_width - 8:
+            x = max(8, screen_width - width - 8)
+        window.wm_geometry(f"+{x}+{y}")
+        self._window = window
+
+    def _hide(self, _event=None) -> None:
+        self._cancel()
+        if self._window is not None:
+            try:
+                self._window.destroy()
+            except tk.TclError:
+                pass
+            self._window = None
+
+    def _cancel(self) -> None:
+        if self._after_id is not None:
+            try:
+                self.widget.after_cancel(self._after_id)
+            except tk.TclError:
+                pass
+            self._after_id = None
+
+
+def draw_circle(
+    canvas: tk.Canvas,
+    size: int,
+    color: str,
+    offset_x: float = 0,
+    offset_y: float = 0,
+) -> None:
+    """Рисует ровный круг с готовым сглаженным краем."""
+    key = _normalize_color(color)
+    variants = _asset_index().get(("circle", key))
+    if variants:
+        photo = _load_icon("circle", size, key)
+        if photo is not None and photo.width() == size:
+            canvas.create_image(offset_x, offset_y, image=photo, anchor="nw")
+            return
+    canvas.create_oval(
+        offset_x,
+        offset_y,
+        offset_x + size,
+        offset_y + size,
+        fill=color,
+        outline=color,
+    )
+
+
 def rounded_rect(
     canvas: tk.Canvas,
     x1: float,
@@ -320,6 +419,7 @@ class IconButton(tk.Canvas):
         size: int = 24,
         icon_size: int = 13,
         bg: str | None = None,
+        tooltip: str | None = None,
     ):
         bg = bg or Icon._parent_bg(master)
         super().__init__(
@@ -341,12 +441,16 @@ class IconButton(tk.Canvas):
         self.bind("<Button-1>", self._on_click)
         self.bind("<Enter>", self._on_enter)
         self.bind("<Leave>", self._on_leave)
+        if tooltip:
+            self._tooltip = Tooltip(self, tooltip)
         self._draw()
 
     def _draw(self) -> None:
         self.delete("all")
-        fill = COLORS["soft_hover"] if self._hover else self._bg
-        rounded_rect(self, 0, 0, self._size, self._size, self._size / 2, fill=fill)
+        fill = self._bg
+        if self._hover:
+            fill = COLORS["soft_hover"]
+            draw_circle(self, self._size, fill)
         if self._name == "trash":
             color = COLORS["red"] if self._hover else COLORS["muted"]
         else:
@@ -381,17 +485,25 @@ class IconButton(tk.Canvas):
 
 
 class Avatar(tk.Canvas):
-    def __init__(self, master: tk.Misc, text: str, size: int = 46, bg: str | None = None):
+    def __init__(
+        self,
+        master: tk.Misc,
+        text: str,
+        size: int = 46,
+        bg: str | None = None,
+        tooltip: str | None = None,
+    ):
         bg = bg or Icon._parent_bg(master)
         super().__init__(master, width=size, height=size, bg=bg, highlightthickness=0, bd=0)
         self._size = size
         self._bg = bg
         self._text = text
+        self._tooltip = Tooltip(self, tooltip) if tooltip else None
         self._draw()
 
     def _draw(self) -> None:
         self.delete("all")
-        self.create_oval(1, 1, self._size - 1, self._size - 1, fill="#D9D9D9", outline="")
+        draw_circle(self, self._size, "#D9D9D9")
         self.create_text(
             self._size / 2,
             self._size / 2 + 1,
@@ -403,6 +515,10 @@ class Avatar(tk.Canvas):
     def set_text(self, text: str) -> None:
         self._text = text
         self._draw()
+
+    def set_tooltip(self, text: str) -> None:
+        if self._tooltip is not None:
+            self._tooltip.set_text(text)
 
 
 class Badge(tk.Label):
@@ -629,7 +745,7 @@ def list_row(
             inner, width=30, height=30, bg=COLORS["card"], highlightthickness=0, bd=0
         )
         icon_canvas.pack(side="left", padx=(0, 10))
-        rounded_rect(icon_canvas, 0, 0, 30, 30, 15, fill=icon_bg)
+        draw_circle(icon_canvas, 30, icon_bg)
         draw_icon(icon_canvas, icon, 17, COLORS["text"], icon_bg, offset_x=6.5, offset_y=6.5)
 
     text_box = tk.Frame(inner, bg=COLORS["card"])
@@ -651,8 +767,20 @@ def list_row(
     right_box = tk.Frame(meta, bg=COLORS["card"])
     right_box.pack(side="right", padx=(8, 0))
     action_buttons: list[IconButton] = []
+    action_tooltips = {
+        "edit": "Изменить запись",
+        "trash": "Удалить запись",
+        "open": "Открыть файл",
+        "download": "Сохранить файл",
+    }
     for action_name, action in reversed(list(actions)):
-        button = IconButton(right_box, action_name, action, bg=COLORS["card"])
+        button = IconButton(
+            right_box,
+            action_name,
+            action,
+            bg=COLORS["card"],
+            tooltip=action_tooltips.get(action_name),
+        )
         button.pack(side="right", padx=(2, 0))
         action_buttons.append(button)
     if badge:
