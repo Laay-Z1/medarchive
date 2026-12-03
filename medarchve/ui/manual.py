@@ -74,22 +74,6 @@ class ManualWindow(tk.Toplevel):
             font=font(9),
             anchor="w",
         ).pack(fill="x", pady=(2, 0))
-        tk.Button(
-            header,
-            text="Закрыть",
-            command=self.destroy,
-            bg=COLORS["soft"],
-            fg=COLORS["text"],
-            activebackground=COLORS["soft_hover"],
-            activeforeground=COLORS["text"],
-            font=font(9, "bold"),
-            relief=tk.FLAT,
-            bd=0,
-            padx=14,
-            pady=6,
-            cursor="hand2",
-            highlightthickness=0,
-        ).pack(side="right", padx=(12, 0), pady=(2, 0))
 
         tk.Frame(self, bg=COLORS["border"], height=1).pack(fill="x", padx=28)
 
@@ -124,7 +108,9 @@ class ManualWindow(tk.Toplevel):
         self._render(content)
 
         self.text.configure(state="disabled")
+        self.text.mark_set("insert", "1.0")
         self.text.yview_moveto(0)
+        self.after_idle(self._scroll_to_top)
 
         footer = tk.Frame(self, bg=COLORS["content"])
         footer.pack(fill="x", padx=28, pady=(4, 18))
@@ -186,6 +172,9 @@ class ManualWindow(tk.Toplevel):
             "inline_code", font=("Consolas", 9), background=COLORS["soft"]
         )
         text.tag_configure("link", foreground=COLORS["green"])
+
+    def _scroll_to_top(self) -> None:
+        self.text.yview_moveto(0)
 
     def _on_wheel(self, event) -> None:
         self.text.yview_scroll(int(-event.delta / 120), "units")
