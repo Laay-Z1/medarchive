@@ -8,8 +8,9 @@ from ... import auth, repository
 from ...auth import AuthError
 from ...validators import ValidationError, format_date
 from ..forms import form_entry, show_error, show_info
+from ..manual import open_manual
 from ..theme import COLORS, font
-from ..widgets import Card, card_header, make_button
+from ..widgets import Card, card_header, list_row, make_button
 from .base import BasePage
 
 
@@ -21,6 +22,7 @@ class SettingsPage(BasePage):
     def render(self) -> None:
         left, right = self.two_columns()
         self._profile(left)
+        self._guide(left)
         self._about(left)
         self._security(right)
         self._session(right)
@@ -63,6 +65,29 @@ class SettingsPage(BasePage):
         )
         make_button(card.body, "Изменить пароль", self._change_password).pack(
             fill="x", pady=(4, 0)
+        )
+
+    def _guide(self, parent: tk.Frame) -> None:
+        card = Card(parent, padding=18)
+        card.pack(fill="x", pady=(0, 16))
+        card_header(card.body, "Справка")
+        tk.Label(
+            card.body,
+            text="Подробное руководство по разделам, данным и типичным действиям.",
+            bg=COLORS["card"],
+            fg=COLORS["muted"],
+            font=font(9),
+            wraplength=380,
+            justify="left",
+            anchor="w",
+        ).pack(fill="x", pady=(0, 8))
+        list_row(
+            card.body,
+            title="Руководство по использованию",
+            subtitle="Открыть встроенную инструкцию",
+            icon="document",
+            right="Открыть →",
+            on_click=lambda: open_manual(self),
         )
 
     def _about(self, parent: tk.Frame) -> None:
