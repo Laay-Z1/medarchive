@@ -41,6 +41,9 @@ NATIVE_ICONS = {"folder", "main_icon"}
 # Для мелких служебных стрелок в наборе нет SVG — используем текстовые знаки.
 ICON_GLYPHS = {"chevron": "›", "arrow-left": "←"}
 
+# Действия рисуются простыми линиями: готовых SVG для них в наборе нет.
+ACTION_ICONS = {"edit", "trash", "open", "save"}
+
 _ICON_CACHE: dict[tuple[str, int, str], tk.PhotoImage] = {}
 _ICON_INDEX: dict[tuple[str, str], list[tuple[int, Path]]] | None = None
 
@@ -131,6 +134,68 @@ def rounded_rect(
     )
 
 
+def _draw_action_icon(
+    canvas: tk.Canvas,
+    name: str,
+    size: int,
+    color: str,
+    offset_x: float,
+    offset_y: float,
+) -> None:
+    """Рисует маленькую иконку действия простыми линиями."""
+
+    def px(value: float) -> float:
+        return offset_x + value * size
+
+    def py(value: float) -> float:
+        return offset_y + value * size
+
+    width = max(1.2, size * 0.09)
+    kw = {
+        "fill": color,
+        "width": width,
+        "capstyle": tk.ROUND,
+        "joinstyle": tk.ROUND,
+    }
+
+    if name == "edit":
+        canvas.create_line(
+            px(0.18), py(0.82), px(0.30), py(0.78), px(0.22), py(0.70),
+            px(0.18), py(0.82), **kw
+        )
+        canvas.create_line(px(0.30), py(0.78), px(0.82), py(0.26), **kw)
+        canvas.create_line(px(0.22), py(0.70), px(0.74), py(0.18), **kw)
+        canvas.create_line(px(0.74), py(0.18), px(0.86), py(0.30), **kw)
+        canvas.create_line(px(0.82), py(0.26), px(0.86), py(0.30), **kw)
+        canvas.create_line(px(0.66), py(0.26), px(0.78), py(0.38), **kw)
+    elif name == "trash":
+        canvas.create_line(px(0.18), py(0.28), px(0.82), py(0.28), **kw)
+        canvas.create_line(px(0.38), py(0.16), px(0.62), py(0.16), **kw)
+        canvas.create_line(
+            px(0.28), py(0.28), px(0.34), py(0.84),
+            px(0.66), py(0.84), px(0.72), py(0.28), **kw
+        )
+        canvas.create_line(px(0.43), py(0.42), px(0.45), py(0.70), **kw)
+        canvas.create_line(px(0.57), py(0.42), px(0.55), py(0.70), **kw)
+    elif name == "open":
+        canvas.create_line(
+            px(0.20), py(0.38), px(0.20), py(0.82),
+            px(0.64), py(0.82), px(0.64), py(0.60), **kw
+        )
+        canvas.create_line(px(0.48), py(0.50), px(0.82), py(0.16), **kw)
+        canvas.create_line(px(0.82), py(0.16), px(0.60), py(0.16), **kw)
+        canvas.create_line(px(0.82), py(0.16), px(0.82), py(0.38), **kw)
+    elif name == "save":
+        canvas.create_line(px(0.50), py(0.14), px(0.50), py(0.62), **kw)
+        canvas.create_line(
+            px(0.34), py(0.46), px(0.50), py(0.62), px(0.66), py(0.46), **kw
+        )
+        canvas.create_line(
+            px(0.18), py(0.74), px(0.18), py(0.86),
+            px(0.82), py(0.86), px(0.82), py(0.74), **kw
+        )
+
+
 def draw_icon(
     canvas: tk.Canvas,
     name: str,
@@ -145,6 +210,10 @@ def draw_icon(
     Размер `size` — сторона квадрата, в который вписывается рисунок.
     Параметр `bg` оставлен для совместимости: PNG уже прозрачные.
     """
+    if name in ACTION_ICONS:
+        _draw_action_icon(canvas, name, size, color, offset_x, offset_y)
+        return
+
     glyph = ICON_GLYPHS.get(name)
     if glyph:
         canvas.create_text(
@@ -237,6 +306,77 @@ class Icon(tk.Canvas):
 
     def set_color(self, color: str) -> None:
         self._color = color
+        self._draw()
+
+
+class IconButton(tk.Canvas):
+    """Мини-кнопка с иконкой действия: карандаш, корзина, открыть, сохранить."""
+
+    def __init__(
+        self,
+        master: tk.Misc,
+        name: str,
+        command: Callable,
+        size: int = 24,
+        icon_size: int = 13,
+        bg: str | None = None,
+    ):
+        bg = bg or Icon._parent_bg(master)
+        super().__init__(
+            master,
+            width=size,
+            height=size,
+            bg=bg,
+            highlightthickness=0,
+            bd=0,
+            cursor="hand2",
+            takefocus=0,
+        )
+        self._name = name
+        self._command = command
+        self._size = size
+        self._icon_size = icon_size
+        self._bg = bg
+        self._hover = False
+        self.bind("<Button-1>", self._on_click)
+        self.bind("<Enter>", self._on_enter)
+        self.bind("<Leave>", self._on_leave)
+        self._draw()
+
+    def _draw(self) -> None:
+        self.delete("all")
+        fill = COLORS["soft_hover"] if self._hover else self._bg
+        rounded_rect(self, 0, 0, self._size, self._size, self._size / 2, fill=fill)
+        if self._name == "trash":
+            color = COLORS["red"] if self._hover else COLORS["muted"]
+        else:
+            color = COLORS["text"] if self._hover else COLORS["muted"]
+        draw_icon(
+            self,
+            self._name,
+            self._icon_size,
+            color,
+            fill,
+            offset_x=(self._size - self._icon_size) / 2,
+            offset_y=(self._size - self._icon_size) / 2,
+        )
+
+    def set_bg(self, bg: str) -> None:
+        if self._bg == bg:
+            return
+        self._bg = bg
+        self._draw()
+
+    def _on_click(self, _event) -> str:
+        self._command()
+        return "break"
+
+    def _on_enter(self, _event) -> None:
+        self._hover = True
+        self._draw()
+
+    def _on_leave(self, _event) -> None:
+        self._hover = False
         self._draw()
 
 
@@ -510,46 +650,25 @@ def list_row(
 
     right_box = tk.Frame(meta, bg=COLORS["card"])
     right_box.pack(side="right", padx=(8, 0))
-    action_labels: list[tk.Label] = []
-    action_labels_by_name = {
-        "edit": "Изменить",
-        "trash": "Удалить",
-        "open": "Открыть",
-        "save": "Сохранить",
-    }
+    action_buttons: list[IconButton] = []
     for action_name, action in reversed(list(actions)):
-        is_danger = action_name == "trash"
-        fg = COLORS["red"] if is_danger else COLORS["muted"]
-        link = tk.Label(
-            right_box,
-            text=action_labels_by_name.get(action_name, action_name),
-            bg=COLORS["card"],
-            fg=fg,
-            font=font(8),
-            cursor="hand2",
-        )
-        link.pack(side="right", padx=(8, 0))
-
-        def run_action(_event, callback=action):
-            callback()
-            return "break"
-
-        link.bind("<Button-1>", run_action)
-        link.bind("<Enter>", lambda _e, w=link: w.configure(fg=COLORS["text"]))
-        link.bind("<Leave>", lambda _e, w=link, color=fg: w.configure(fg=color))
-        action_labels.append(link)
+        button = IconButton(right_box, action_name, action, bg=COLORS["card"])
+        button.pack(side="right", padx=(2, 0))
+        action_buttons.append(button)
     if badge:
         text, bg, fg = badge
         Badge(right_box, text, background=bg, foreground=fg).pack(side="right", padx=(6, 0))
+    right_label = None
     if right:
-        tk.Label(
+        right_label = tk.Label(
             right_box,
             text=right,
             bg=COLORS["card"],
             fg=COLORS["muted"],
             font=font(9),
             anchor="e",
-        ).pack(side="right", padx=(6, 0))
+        )
+        right_label.pack(side="right", padx=(6, 0))
 
     subtitle_label = None
     if subtitle:
@@ -576,8 +695,12 @@ def list_row(
             subtitle_label.configure(bg=color)
         if icon_canvas is not None:
             icon_canvas.configure(bg=color)
-        for link in action_labels:
-            link.configure(bg=color)
+        if right_label is not None:
+            right_label.configure(
+                bg=color, fg=COLORS["text"] if active else COLORS["muted"]
+            )
+        for button in action_buttons:
+            button.set_bg(color)
 
     row.bind("<Enter>", lambda _e: hover(True))
     row.bind("<Leave>", lambda _e: hover(False))
