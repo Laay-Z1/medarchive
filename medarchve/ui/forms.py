@@ -186,6 +186,52 @@ def form_text(parent: tk.Misc, value: str = "", height: int = 3) -> tk.Text:
     return widget
 
 
+class PlaceholderEntry(ttk.Entry):
+    """Поле ввода с подсказкой, исчезающей при фокусе."""
+
+    def __init__(
+        self,
+        parent: tk.Misc,
+        placeholder: str,
+        value: str = "",
+        style: str = "Form.TEntry",
+    ):
+        super().__init__(parent, style=style, font=font(10))
+        self._placeholder = placeholder
+        self._showing_placeholder = False
+        self.bind("<FocusIn>", self._on_focus_in)
+        self.bind("<FocusOut>", self._on_focus_out)
+        self.set_value(value)
+
+    def _on_focus_in(self, _event=None) -> None:
+        if self._showing_placeholder:
+            self.delete(0, tk.END)
+            self.configure(foreground=COLORS["text"])
+            self._showing_placeholder = False
+
+    def _on_focus_out(self, _event=None) -> None:
+        if not self.get().strip():
+            self._show_placeholder()
+
+    def _show_placeholder(self) -> None:
+        self.delete(0, tk.END)
+        self.insert(0, self._placeholder)
+        self.configure(foreground=COLORS["muted_light"])
+        self._showing_placeholder = True
+
+    def set_value(self, value: str = "") -> None:
+        self.delete(0, tk.END)
+        self._showing_placeholder = False
+        self.configure(foreground=COLORS["text"])
+        if value:
+            self.insert(0, value)
+        else:
+            self._show_placeholder()
+
+    def value(self) -> str:
+        return "" if self._showing_placeholder else self.get().strip()
+
+
 class Choice(ttk.Combobox):
     """Выпадающий список «подпись → идентификатор»."""
 

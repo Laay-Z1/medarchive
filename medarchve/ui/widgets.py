@@ -338,14 +338,25 @@ class Avatar(tk.Canvas):
     def __init__(self, master: tk.Misc, text: str, size: int = 46, bg: str | None = None):
         bg = bg or Icon._parent_bg(master)
         super().__init__(master, width=size, height=size, bg=bg, highlightthickness=0, bd=0)
-        self.create_oval(1, 1, size - 1, size - 1, fill="#D9D9D9", outline="")
+        self._size = size
+        self._bg = bg
+        self._text = text
+        self._draw()
+
+    def _draw(self) -> None:
+        self.delete("all")
+        self.create_oval(1, 1, self._size - 1, self._size - 1, fill="#D9D9D9", outline="")
         self.create_text(
-            size / 2,
-            size / 2 + 1,
-            text=text,
+            self._size / 2,
+            self._size / 2 + 1,
+            text=self._text,
             fill=COLORS["text"],
-            font=font(max(9, int(size * 0.27)), "bold"),
+            font=font(max(9, int(self._size * 0.27)), "bold"),
         )
+
+    def set_text(self, text: str) -> None:
+        self._text = text
+        self._draw()
 
 
 class Badge(tk.Label):
@@ -574,32 +585,12 @@ def list_row(
         rounded_rect(icon_canvas, 0, 0, 30, 30, 15, fill=icon_bg)
         draw_icon(icon_canvas, icon, 17, COLORS["text"], icon_bg, offset_x=6.5, offset_y=6.5)
 
-    text_box = tk.Frame(inner, bg=COLORS["card"])
-    text_box.pack(side="left", fill="x", expand=True)
-    title_label = tk.Label(
-        text_box,
-        text=shorten(title, 70),
-        bg=COLORS["card"],
-        fg=COLORS["text"],
-        font=font(10, "bold"),
-        anchor="w",
-        justify="left",
-    )
-    title_label.pack(fill="x")
-    if subtitle:
-        subtitle_label = tk.Label(
-            text_box,
-            text=shorten(subtitle, 90),
-            bg=COLORS["card"],
-            fg=COLORS["muted"],
-            font=font(9),
-            anchor="w",
-            justify="left",
-        )
-        subtitle_label.pack(fill="x")
-
     right_box = tk.Frame(inner, bg=COLORS["card"])
     right_box.pack(side="right", padx=(8, 0))
+    for icon_name, action in actions:
+        IconButton(right_box, icon_name, action, size=26, icon_size=14).pack(
+            side="right", padx=(0, 2)
+        )
     if badge:
         text, bg, fg = badge
         Badge(right_box, text, background=bg, foreground=fg).pack(side="right", padx=(6, 0))
@@ -612,10 +603,31 @@ def list_row(
             font=font(9),
             anchor="e",
         ).pack(side="right", padx=(6, 0))
-    for icon_name, action in actions:
-        IconButton(right_box, icon_name, action, size=26, icon_size=14).pack(
-            side="right", padx=(0, 2)
+
+    text_box = tk.Frame(inner, bg=COLORS["card"])
+    text_box.pack(side="left", fill="x", expand=True)
+    title_label = tk.Label(
+        text_box,
+        text=shorten(title, 55),
+        bg=COLORS["card"],
+        fg=COLORS["text"],
+        font=font(10, "bold"),
+        anchor="w",
+        justify="left",
+    )
+    title_label.pack(fill="x")
+    subtitle_label = None
+    if subtitle:
+        subtitle_label = tk.Label(
+            text_box,
+            text=shorten(subtitle, 55),
+            bg=COLORS["card"],
+            fg=COLORS["muted"],
+            font=font(9),
+            anchor="w",
+            justify="left",
         )
+        subtitle_label.pack(fill="x")
 
     if on_click:
         bind_tree(row, "<Button-1>", lambda _e: on_click())
@@ -624,9 +636,8 @@ def list_row(
         color = COLORS["soft"] if active else COLORS["card"]
         for widget in (row, inner, text_box, right_box):
             widget.configure(bg=color)
-        for widget in (title_label,):
-            widget.configure(bg=color)
-        if subtitle:
+        title_label.configure(bg=color)
+        if subtitle_label is not None:
             subtitle_label.configure(bg=color)
 
     row.bind("<Enter>", lambda _e: hover(True))

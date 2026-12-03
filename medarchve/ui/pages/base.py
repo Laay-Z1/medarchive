@@ -107,10 +107,10 @@ class BasePage(tk.Frame):
                 titles, text=self.page_subtitle(), bg=COLORS["content"], fg=COLORS["muted"],
                 font=font(10), anchor="w"
             ).pack(fill="x", pady=(2, 0))
-        Avatar(
+        self.avatar = Avatar(
             header, initials(self.user["full_name"]), size=46, bg=COLORS["content"]
-        ).pack(side="right", pady=(2, 0))
-
+        )
+        self.avatar.pack(side="right", pady=(2, 0))
         self.content = tk.Frame(self.inner, bg=COLORS["content"])
         self.content.pack(fill="both", expand=True)
 
@@ -134,6 +134,16 @@ class BasePage(tk.Frame):
     def go(self, key: str) -> None:
         """Переход в другой раздел приложения."""
         self.app.screen.navigate(key)
+
+    def update_identity(self) -> None:
+        """Обновляет данные пользователя после редактирования профиля."""
+        from .. import auth as auth_module
+
+        user = auth_module.get_user(self.app.conn, int(self.user["id"]))
+        if user is not None:
+            self.user = user
+            self.app.current_user = user
+            self.avatar.set_text(initials(user["full_name"]))
 
     # -- помощники --------------------------------------------------------
 
