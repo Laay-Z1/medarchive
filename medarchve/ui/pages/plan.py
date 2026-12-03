@@ -33,7 +33,7 @@ class PlanPage(BasePage):
                     "value": format_date(plan["nearest"], "—"),
                     "label": "Ближайшее событие",
                 },
-                {"icon": "bell", "value": plan["overdue"], "label": "Просрочено"},
+                {"icon": "visits", "value": plan["overdue"], "label": "Просрочено"},
             ],
         )
 

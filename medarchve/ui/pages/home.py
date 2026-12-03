@@ -7,7 +7,7 @@ import tkinter as tk
 from ... import repository
 from ...validators import format_date, human_days
 from ..theme import COLORS, font
-from ..widgets import Card, card_header, empty_state, list_row, make_button, rounded_rect
+from ..widgets import Card, card_header, draw_icon, empty_state, list_row, make_button
 from .base import BasePage, stat_row
 
 
@@ -108,14 +108,7 @@ class HomePage(BasePage):
             row, width=68, height=58, bg=COLORS["card"], highlightthickness=0
         )
         folder.pack(side="left", padx=(8, 16))
-        folder.create_polygon(
-            4, 16, 26, 16, 32, 23, 64, 23, 64, 52, 4, 52,
-            fill="#F8C84A", outline="#EDB62C", width=1, smooth=False
-        )
-        folder.create_polygon(
-            4, 16, 26, 16, 32, 23, 4, 23,
-            fill="#FBD874", outline=""
-        )
+        draw_icon(folder, "folder", 68)
 
         lines = tk.Frame(row, bg=COLORS["card"])
         lines.pack(side="left", fill="x", expand=True, pady=4)

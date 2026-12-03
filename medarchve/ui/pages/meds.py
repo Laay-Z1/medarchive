@@ -38,7 +38,7 @@ class MedsPage(BasePage):
                 {"icon": "pill", "value": len(active), "label": "Активные назначения"},
                 {"icon": "check", "value": len(completed), "label": "Завершённые курсы"},
                 {"icon": "clock", "value": len(planned), "label": "Запланировано"},
-                {"icon": "document", "value": len(medications), "label": "Всего препаратов"},
+                {"icon": "pill", "value": len(medications), "label": "Всего препаратов"},
             ],
         )
 

@@ -85,7 +85,7 @@ class MainScreen(tk.Frame):
         nav.pack(fill="x", padx=16)
         for key, label, icon_name in [
             ("home", "Главная", "home"),
-            ("medcard", "Медицинская карта", "folder"),
+            ("medcard", "Медицинская карта", "mini-folder"),
             ("meds", "Лекарства", "pill"),
             ("plan", "План лечения", "calendar"),
             ("documents", "Документы", "document"),

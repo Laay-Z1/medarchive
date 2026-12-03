@@ -51,13 +51,12 @@ class StatCard(Card):
             font=font(9), anchor="w", justify="left"
         ).pack(fill="x")
 
-        chevron = tk.Canvas(
-            inner, width=16, height=16, bg=COLORS["card"], highlightthickness=0
-        )
-        chevron.pack(side="right")
-        draw_icon(chevron, "chevron", 16, COLORS["muted_light"])
-
         if command:
+            chevron = tk.Canvas(
+                inner, width=16, height=16, bg=COLORS["card"], highlightthickness=0
+            )
+            chevron.pack(side="right")
+            draw_icon(chevron, "chevron", 16, COLORS["muted_light"])
             bind_tree(self, "<Button-1>", lambda _e: command())
 
 

@@ -3,15 +3,103 @@
 from __future__ import annotations
 
 import tkinter as tk
+from pathlib import Path
 from tkinter import ttk
 from typing import Callable, Iterable
 
 from .theme import COLORS, font
 
+_ICONS_DIR = Path(__file__).resolve().parent / "assets" / "icons" / "png"
+
+# Имена, которые исторически используются в интерфейсе, → файлы набора.
+ICON_ASSETS = {
+    "home": "icons_home",
+    "mini-folder": "mini_folder",
+    "folder": "folder",
+    "pill": "pill",
+    "calendar": "calendar",
+    "clock": "calendar",
+    "document": "icon_document",
+    "settings": "settings",
+    "gear": "settings",
+    "heart": "main_icon",
+    "plus": "plus",
+    "flask": "analyzes",
+    "analyzes": "analyzes",
+    "stethoscope": "visits",
+    "visits": "visits",
+    "user": "visits",
+    "destinations": "destinations",
+    "save": "mini_folder",
+    "bell": "pill",
+    "check": "destinations",
+}
+
+# У этих иконок сохраняются авторские цвета (папка и логотип).
+NATIVE_ICONS = {"folder", "main_icon"}
+
+# Для мелких служебных стрелок в наборе нет SVG — используем текстовые знаки.
+ICON_GLYPHS = {"chevron": "›", "arrow-left": "←"}
+
+_ICON_CACHE: dict[tuple[str, int, str], tk.PhotoImage] = {}
+_ICON_INDEX: dict[tuple[str, str], list[tuple[int, Path]]] | None = None
+
 
 # ---------------------------------------------------------------------------
 # Рисование
 # ---------------------------------------------------------------------------
+
+
+def _normalize_color(color: str) -> str:
+    value = (color or "").strip()
+    if value.startswith("#"):
+        value = value[1:]
+    return value.lower()
+
+
+def _asset_index() -> dict[tuple[str, str], list[tuple[int, Path]]]:
+    """Один раз собирает список готовых PNG по имени, размеру и цвету."""
+    global _ICON_INDEX
+    if _ICON_INDEX is None:
+        index: dict[tuple[str, str], list[tuple[int, Path]]] = {}
+        if _ICONS_DIR.is_dir():
+            for path in _ICONS_DIR.glob("*.png"):
+                try:
+                    asset, size, color = path.stem.split("__")
+                    index.setdefault((asset, color), []).append((int(size), path))
+                except ValueError:
+                    continue
+            for items in index.values():
+                items.sort()
+        _ICON_INDEX = index
+    return _ICON_INDEX
+
+
+def _load_icon(asset: str, size: int, color: str) -> tk.PhotoImage | None:
+    key = (asset, size, color)
+    cached = _ICON_CACHE.get(key)
+    if cached is not None:
+        return cached
+
+    index = _asset_index()
+    variants = index.get((asset, color))
+    if not variants:
+        # Запасной вариант: тот же рисунок в другом цвете.
+        colors = sorted({color_name for (name, color_name) in index if name == asset})
+        if not colors:
+            return None
+        variants = index[(asset, colors[0])]
+
+    chosen_size, chosen_path = min(variants, key=lambda item: abs(item[0] - size))
+    photo = tk.PhotoImage(file=str(chosen_path))
+    if photo.width() != size:
+        if photo.width() > size and photo.width() % size == 0:
+            photo = photo.subsample(photo.width() // size)
+        elif photo.width() < size and size % photo.width() == 0:
+            photo = photo.zoom(size // photo.width())
+
+    _ICON_CACHE[key] = photo
+    return photo
 
 
 def rounded_rect(
@@ -47,182 +135,44 @@ def draw_icon(
     canvas: tk.Canvas,
     name: str,
     size: int,
-    color: str,
+    color: str = COLORS["text"],
     bg: str = "",
     offset_x: float = 0,
     offset_y: float = 0,
 ) -> None:
-    """Рисует простую линейную иконку в левом верхнем углу canvas."""
+    """Показывает иконку из набора в левом верхнем углу canvas.
 
-    def px(value: float) -> float:
-        return offset_x + value * size
+    Размер `size` — сторона квадрата, в который вписывается рисунок.
+    Параметр `bg` оставлен для совместимости: PNG уже прозрачные.
+    """
+    glyph = ICON_GLYPHS.get(name)
+    if glyph:
+        canvas.create_text(
+            offset_x + size / 2,
+            offset_y + size / 2 + 1,
+            text=glyph,
+            fill=color,
+            font=font(max(10, int(size * 0.95))),
+            anchor="center",
+        )
+        return
 
-    def py(value: float) -> float:
-        return offset_y + value * size
+    asset = ICON_ASSETS.get(name)
+    if asset is None:
+        return
 
-    line_width = max(1.4, size * 0.075)
-    kw = {
-        "fill": color,
-        "width": line_width,
-        "capstyle": tk.ROUND,
-        "joinstyle": tk.ROUND,
-    }
+    color_key = "native" if asset in NATIVE_ICONS else _normalize_color(color)
+    photo = _load_icon(asset, size, color_key)
+    if photo is None:
+        return
 
-    if name == "home":
-        canvas.create_line(px(0.14), py(0.46), px(0.5), py(0.15), px(0.86), py(0.46), **kw)
-        canvas.create_line(
-            px(0.22), py(0.43), px(0.22), py(0.85), px(0.78), py(0.85), px(0.78), py(0.43), **kw
-        )
-        canvas.create_line(px(0.42), py(0.85), px(0.42), py(0.62), px(0.58), py(0.62), px(0.58), py(0.85), **kw)
-    elif name == "folder":
-        canvas.create_line(
-            px(0.12), py(0.3), px(0.4), py(0.3), px(0.48), py(0.4),
-            px(0.88), py(0.4), px(0.88), py(0.82), px(0.12), py(0.82),
-            px(0.12), py(0.3), **kw
-        )
-    elif name == "pill":
-        canvas.create_line(
-            px(0.3), py(0.7), px(0.7), py(0.3),
-            fill=color, width=size * 0.36, capstyle=tk.ROUND
-        )
-        canvas.create_line(
-            px(0.36), py(0.36), px(0.64), py(0.64),
-            fill=bg or COLORS["card"], width=max(1, size * 0.06)
-        )
-    elif name == "calendar":
-        canvas.create_line(
-            px(0.18), py(0.28), px(0.82), py(0.28), px(0.82), py(0.84),
-            px(0.18), py(0.84), px(0.18), py(0.28), **kw
-        )
-        canvas.create_line(px(0.18), py(0.42), px(0.82), py(0.42), **kw)
-        canvas.create_line(px(0.34), py(0.2), px(0.34), py(0.34), **kw)
-        canvas.create_line(px(0.66), py(0.2), px(0.66), py(0.34), **kw)
-        for cx, cy in ((0.34, 0.56), (0.5, 0.56), (0.66, 0.56), (0.34, 0.7), (0.5, 0.7), (0.66, 0.7)):
-            canvas.create_oval(px(cx) - 1, py(cy) - 1, px(cx) + 1, py(cy) + 1, fill=color, outline=color)
-    elif name == "document":
-        canvas.create_line(
-            px(0.26), py(0.15), px(0.62), py(0.15), px(0.76), py(0.3),
-            px(0.76), py(0.85), px(0.26), py(0.85), px(0.26), py(0.15), **kw
-        )
-        canvas.create_line(px(0.62), py(0.15), px(0.62), py(0.3), px(0.76), py(0.3), **kw)
-        canvas.create_line(px(0.36), py(0.46), px(0.66), py(0.46), **kw)
-        canvas.create_line(px(0.36), py(0.58), px(0.66), py(0.58), **kw)
-        canvas.create_line(px(0.36), py(0.7), px(0.56), py(0.7), **kw)
-    elif name == "gear":
-        canvas.create_oval(px(0.3), py(0.3), px(0.7), py(0.7), outline=color, width=line_width)
-        canvas.create_oval(px(0.43), py(0.43), px(0.57), py(0.57), outline=color, width=line_width)
-        for x1, y1, x2, y2 in (
-            (0.5, 0.12, 0.5, 0.24), (0.5, 0.76, 0.5, 0.88),
-            (0.12, 0.5, 0.24, 0.5), (0.76, 0.5, 0.88, 0.5),
-            (0.23, 0.23, 0.31, 0.31), (0.69, 0.69, 0.77, 0.77),
-            (0.23, 0.77, 0.31, 0.69), (0.69, 0.31, 0.77, 0.23),
-        ):
-            canvas.create_line(px(x1), py(y1), px(x2), py(y2), **kw)
-    elif name == "heart":
-        canvas.create_polygon(
-            px(0.5), py(0.84), px(0.14), py(0.48), px(0.14), py(0.3),
-            px(0.3), py(0.16), px(0.5), py(0.34), px(0.7), py(0.16),
-            px(0.86), py(0.3), px(0.86), py(0.48),
-            fill=color, outline=color, smooth=True, splinesteps=32,
-        )
-        canvas.create_line(
-            px(0.24), py(0.52), px(0.38), py(0.52), px(0.45), py(0.4),
-            px(0.54), py(0.62), px(0.61), py(0.52), px(0.76), py(0.52),
-            fill=COLORS["white"], width=max(1.4, size * 0.07),
-            capstyle=tk.ROUND, joinstyle=tk.ROUND,
-        )
-    elif name == "flask":
-        canvas.create_line(
-            px(0.38), py(0.16), px(0.62), py(0.16), px(0.62), py(0.42),
-            px(0.8), py(0.82), px(0.2), py(0.82), px(0.38), py(0.42),
-            px(0.38), py(0.16), **kw
-        )
-        canvas.create_line(px(0.3), py(0.64), px(0.7), py(0.64), **kw)
-    elif name == "stethoscope":
-        canvas.create_line(px(0.24), py(0.16), px(0.24), py(0.46), **kw)
-        canvas.create_line(px(0.46), py(0.16), px(0.46), py(0.46), **kw)
-        canvas.create_arc(
-            px(0.18), py(0.34), px(0.52), py(0.66),
-            start=180, extent=-180, style=tk.ARC, outline=color, width=line_width
-        )
-        canvas.create_line(px(0.52), py(0.5), px(0.52), py(0.62), px(0.64), py(0.68), **kw)
-        canvas.create_oval(px(0.62), py(0.66), px(0.78), py(0.82), outline=color, width=line_width)
-    elif name == "user":
-        canvas.create_oval(px(0.34), py(0.16), px(0.66), py(0.48), outline=color, width=line_width)
-        canvas.create_arc(
-            px(0.18), py(0.5), px(0.82), py(1.05),
-            start=0, extent=180, style=tk.ARC, outline=color, width=line_width
-        )
-    elif name == "plus":
-        canvas.create_line(px(0.5), py(0.2), px(0.5), py(0.8), **kw)
-        canvas.create_line(px(0.2), py(0.5), px(0.8), py(0.5), **kw)
-    elif name == "minus":
-        canvas.create_line(px(0.2), py(0.5), px(0.8), py(0.5), **kw)
-    elif name == "check":
-        canvas.create_line(px(0.2), py(0.52), px(0.43), py(0.74), px(0.8), py(0.28), **kw)
-    elif name == "close":
-        canvas.create_line(px(0.24), py(0.24), px(0.76), py(0.76), **kw)
-        canvas.create_line(px(0.76), py(0.24), px(0.24), py(0.76), **kw)
-    elif name == "chevron":
-        canvas.create_line(px(0.38), py(0.24), px(0.64), py(0.5), px(0.38), py(0.76), **kw)
-    elif name == "arrow-left":
-        canvas.create_line(px(0.8), py(0.5), px(0.2), py(0.5), **kw)
-        canvas.create_line(px(0.2), py(0.5), px(0.42), py(0.28), **kw)
-        canvas.create_line(px(0.2), py(0.5), px(0.42), py(0.72), **kw)
-    elif name == "edit":
-        canvas.create_line(
-            px(0.2), py(0.8), px(0.32), py(0.58), px(0.7), py(0.2),
-            px(0.8), py(0.3), px(0.42), py(0.68), px(0.2), py(0.8), **kw
-        )
-    elif name == "trash":
-        canvas.create_line(px(0.2), py(0.3), px(0.8), py(0.3), **kw)
-        canvas.create_line(px(0.32), py(0.3), px(0.32), py(0.84), px(0.68), py(0.84), px(0.68), py(0.3), **kw)
-        canvas.create_line(px(0.4), py(0.2), px(0.6), py(0.2), **kw)
-        canvas.create_line(px(0.44), py(0.42), px(0.44), py(0.72), **kw)
-        canvas.create_line(px(0.56), py(0.42), px(0.56), py(0.72), **kw)
-    elif name == "search":
-        canvas.create_oval(px(0.18), py(0.18), px(0.66), py(0.66), outline=color, width=line_width)
-        canvas.create_line(px(0.62), py(0.62), px(0.84), py(0.84), **kw)
-    elif name == "bell":
-        canvas.create_arc(
-            px(0.2), py(0.2), px(0.8), py(0.72),
-            start=0, extent=180, style=tk.ARC, outline=color, width=line_width
-        )
-        canvas.create_line(px(0.2), py(0.46), px(0.2), py(0.7), px(0.8), py(0.7), px(0.8), py(0.46), **kw)
-        canvas.create_oval(px(0.44), py(0.76), px(0.56), py(0.88), outline=color, width=line_width)
-    elif name == "lock":
-        canvas.create_line(
-            px(0.26), py(0.46), px(0.74), py(0.46), px(0.74), py(0.84),
-            px(0.26), py(0.84), px(0.26), py(0.46), **kw
-        )
-        canvas.create_arc(
-            px(0.34), py(0.16), px(0.66), py(0.56),
-            start=0, extent=180, style=tk.ARC, outline=color, width=line_width
-        )
-        canvas.create_oval(px(0.46), py(0.58), px(0.54), py(0.66), fill=color, outline=color)
-    elif name == "clock":
-        canvas.create_oval(px(0.16), py(0.16), px(0.84), py(0.84), outline=color, width=line_width)
-        canvas.create_line(px(0.5), py(0.5), px(0.5), py(0.3), **kw)
-        canvas.create_line(px(0.5), py(0.5), px(0.66), py(0.6), **kw)
-    elif name == "open":
-        canvas.create_line(
-            px(0.16), py(0.7), px(0.3), py(0.4), px(0.82), py(0.4), px(0.68), py(0.7),
-            px(0.16), py(0.7), **kw
-        )
-        canvas.create_line(px(0.16), py(0.7), px(0.16), py(0.28), px(0.52), py(0.28), **kw)
-    elif name == "save":
-        canvas.create_line(
-            px(0.2), py(0.2), px(0.74), py(0.2), px(0.8), py(0.26), px(0.8), py(0.8),
-            px(0.2), py(0.8), px(0.2), py(0.2), **kw
-        )
-        canvas.create_line(px(0.34), py(0.2), px(0.34), py(0.42), px(0.62), py(0.42), px(0.62), py(0.2), **kw)
-        canvas.create_line(px(0.34), py(0.58), px(0.66), py(0.58), px(0.66), py(0.8), **kw)
-    else:
-        canvas.create_oval(px(0.25), py(0.25), px(0.75), py(0.75), outline=color, width=line_width)
+    x = offset_x + (size - photo.width()) / 2
+    y = offset_y + (size - photo.height()) / 2
+    canvas.create_image(x, y, image=photo, anchor="nw")
 
 
 def bind_tree(widget: tk.Misc, sequence: str, callback: Callable) -> None:
-    widget.bind(sequence, callback)
+    widget.bind(sequence, callback, add="+")
     for child in widget.winfo_children():
         bind_tree(child, sequence, callback)
 
@@ -288,50 +238,6 @@ class Icon(tk.Canvas):
     def set_color(self, color: str) -> None:
         self._color = color
         self._draw()
-
-
-class IconButton(tk.Canvas):
-    def __init__(
-        self,
-        master: tk.Misc,
-        name: str,
-        command: Callable,
-        size: int = 28,
-        icon_size: int = 16,
-        color: str = COLORS["muted"],
-        bg: str | None = None,
-        hover_bg: str = COLORS["soft"],
-    ):
-        bg = bg or Icon._parent_bg(master)
-        super().__init__(
-            master, width=size, height=size, bg=bg, highlightthickness=0, bd=0, cursor="hand2"
-        )
-        self._name = name
-        self._icon_size = icon_size
-        self._color = color
-        self._bg = bg
-        self._hover_bg = hover_bg
-        self._command = command
-        self._paint()
-        self.bind("<Enter>", lambda _e: self._paint(hover=True))
-        self.bind("<Leave>", lambda _e: self._paint())
-        self.bind("<Button-1>", lambda _e: self._command())
-
-    def _paint(self, hover: bool = False) -> None:
-        self.delete("all")
-        fill = self._hover_bg if hover else self._bg
-        self.configure(bg=fill)
-        rounded_rect(self, 1, 1, int(self["width"]) - 1, int(self["height"]) - 1, 7, fill=fill)
-        pad = (int(self["width"]) - self._icon_size) / 2
-        draw_icon(
-            self,
-            self._name,
-            self._icon_size,
-            self._color,
-            fill,
-            offset_x=pad,
-            offset_y=pad,
-        )
 
 
 class Avatar(tk.Canvas):
@@ -575,8 +481,9 @@ def list_row(
     row = tk.Frame(parent, bg=COLORS["card"], cursor="hand2" if on_click else "arrow")
     row.pack(fill="x", pady=2)
     inner = tk.Frame(row, bg=COLORS["card"])
-    inner.pack(fill="x", padx=2, pady=6)
+    inner.pack(fill="x", padx=2, pady=5)
 
+    icon_canvas = None
     if icon:
         icon_canvas = tk.Canvas(
             inner, width=30, height=30, bg=COLORS["card"], highlightthickness=0, bd=0
@@ -584,25 +491,6 @@ def list_row(
         icon_canvas.pack(side="left", padx=(0, 10))
         rounded_rect(icon_canvas, 0, 0, 30, 30, 15, fill=icon_bg)
         draw_icon(icon_canvas, icon, 17, COLORS["text"], icon_bg, offset_x=6.5, offset_y=6.5)
-
-    right_box = tk.Frame(inner, bg=COLORS["card"])
-    right_box.pack(side="right", padx=(8, 0))
-    for icon_name, action in actions:
-        IconButton(right_box, icon_name, action, size=26, icon_size=14).pack(
-            side="right", padx=(0, 2)
-        )
-    if badge:
-        text, bg, fg = badge
-        Badge(right_box, text, background=bg, foreground=fg).pack(side="right", padx=(6, 0))
-    if right:
-        tk.Label(
-            right_box,
-            text=right,
-            bg=COLORS["card"],
-            fg=COLORS["muted"],
-            font=font(9),
-            anchor="e",
-        ).pack(side="right", padx=(6, 0))
 
     text_box = tk.Frame(inner, bg=COLORS["card"])
     text_box.pack(side="left", fill="x", expand=True)
@@ -616,10 +504,57 @@ def list_row(
         justify="left",
     )
     title_label.pack(fill="x")
+
+    meta = tk.Frame(text_box, bg=COLORS["card"])
+    meta.pack(fill="x")
+
+    right_box = tk.Frame(meta, bg=COLORS["card"])
+    right_box.pack(side="right", padx=(8, 0))
+    action_labels: list[tk.Label] = []
+    action_labels_by_name = {
+        "edit": "Изменить",
+        "trash": "Удалить",
+        "open": "Открыть",
+        "save": "Сохранить",
+    }
+    for action_name, action in reversed(list(actions)):
+        is_danger = action_name == "trash"
+        fg = COLORS["red"] if is_danger else COLORS["muted"]
+        link = tk.Label(
+            right_box,
+            text=action_labels_by_name.get(action_name, action_name),
+            bg=COLORS["card"],
+            fg=fg,
+            font=font(8),
+            cursor="hand2",
+        )
+        link.pack(side="right", padx=(8, 0))
+
+        def run_action(_event, callback=action):
+            callback()
+            return "break"
+
+        link.bind("<Button-1>", run_action)
+        link.bind("<Enter>", lambda _e, w=link: w.configure(fg=COLORS["text"]))
+        link.bind("<Leave>", lambda _e, w=link, color=fg: w.configure(fg=color))
+        action_labels.append(link)
+    if badge:
+        text, bg, fg = badge
+        Badge(right_box, text, background=bg, foreground=fg).pack(side="right", padx=(6, 0))
+    if right:
+        tk.Label(
+            right_box,
+            text=right,
+            bg=COLORS["card"],
+            fg=COLORS["muted"],
+            font=font(9),
+            anchor="e",
+        ).pack(side="right", padx=(6, 0))
+
     subtitle_label = None
     if subtitle:
         subtitle_label = tk.Label(
-            text_box,
+            meta,
             text=shorten(subtitle, 55),
             bg=COLORS["card"],
             fg=COLORS["muted"],
@@ -627,18 +562,22 @@ def list_row(
             anchor="w",
             justify="left",
         )
-        subtitle_label.pack(fill="x")
+        subtitle_label.pack(side="left", fill="x", expand=True)
 
     if on_click:
         bind_tree(row, "<Button-1>", lambda _e: on_click())
 
     def hover(active: bool) -> None:
         color = COLORS["soft"] if active else COLORS["card"]
-        for widget in (row, inner, text_box, right_box):
+        for widget in (row, inner, text_box, meta, right_box):
             widget.configure(bg=color)
         title_label.configure(bg=color)
         if subtitle_label is not None:
             subtitle_label.configure(bg=color)
+        if icon_canvas is not None:
+            icon_canvas.configure(bg=color)
+        for link in action_labels:
+            link.configure(bg=color)
 
     row.bind("<Enter>", lambda _e: hover(True))
     row.bind("<Leave>", lambda _e: hover(False))
