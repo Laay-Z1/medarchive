@@ -42,7 +42,7 @@ NATIVE_ICONS = {"folder", "main_icon"}
 ICON_GLYPHS = {"chevron": "›", "arrow-left": "←"}
 
 # Действия рисуются простыми линиями: готовых SVG для них в наборе нет.
-ACTION_ICONS = {"edit", "trash", "open", "save"}
+ACTION_ICONS = {"edit", "trash", "open", "download"}
 
 _ICON_CACHE: dict[tuple[str, int, str], tk.PhotoImage] = {}
 _ICON_INDEX: dict[tuple[str, str], list[tuple[int, Path]]] | None = None
@@ -185,7 +185,7 @@ def _draw_action_icon(
         canvas.create_line(px(0.48), py(0.50), px(0.82), py(0.16), **kw)
         canvas.create_line(px(0.82), py(0.16), px(0.60), py(0.16), **kw)
         canvas.create_line(px(0.82), py(0.16), px(0.82), py(0.38), **kw)
-    elif name == "save":
+    elif name == "download":
         canvas.create_line(px(0.50), py(0.14), px(0.50), py(0.62), **kw)
         canvas.create_line(
             px(0.34), py(0.46), px(0.50), py(0.62), px(0.66), py(0.46), **kw

@@ -81,7 +81,7 @@ class DocumentsPage(BasePage):
         for document in visible:
             attachments = [("open", lambda d=document: self._open(d))]
             if document["file_size"]:
-                attachments.append(("save", lambda d=document: self._save(d)))
+                attachments.append(("download", lambda d=document: self._save(d)))
             subtitle_parts = [
                 document["description"] or "без описания",
                 f"посещение {format_date(document['uploaded_at'])}",
