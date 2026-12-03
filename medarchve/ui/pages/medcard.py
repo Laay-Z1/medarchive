@@ -27,7 +27,12 @@ class MedcardPage(BasePage):
                 {"icon": "plus", "value": counts["diagnoses"], "label": "Диагнозы"},
                 {"icon": "flask", "value": counts["analyses"], "label": "Анализы"},
                 {"icon": "stethoscope", "value": counts["visits"], "label": "Посещения"},
-                {"icon": "document", "value": counts["documents"], "label": "Документы"},
+                {
+                    "icon": "document",
+                    "value": counts["documents"],
+                    "label": "Документы",
+                    "command": lambda: self.go("documents"),
+                },
             ],
         )
 
