@@ -983,13 +983,15 @@ def only_doctors_of_user(conn: sqlite3.Connection, user_id: int) -> list[sqlite3
     """Врачи, которые встречаются в посещениях пользователя."""
     return conn.execute(
         """
-        SELECT DISTINCT d.id, d.full_name, d.specialization
+        SELECT DISTINCT d.id, d.full_name, d.specialization,
+               (SELECT COUNT(*) FROM visits v2
+                 WHERE v2.doctor_id = d.id AND v2.user_id = ?) AS visit_count
         FROM doctors d
         JOIN visits v ON v.doctor_id = d.id
         WHERE v.user_id = ?
         ORDER BY d.full_name
         """,
-        (user_id,),
+        (user_id, user_id),
     ).fetchall()
 
 
