@@ -130,7 +130,7 @@ class ManualWindow(tk.Toplevel):
         footer.pack(fill="x", padx=28, pady=(4, 18))
         tk.Label(
             footer,
-            text="Файл руководства: docs/КАК_ЭТО_РАБОТАЕТ.md",
+            text="МедАрхив · руководство по использованию",
             bg=COLORS["content"],
             fg=COLORS["muted_light"],
             font=font(8),
