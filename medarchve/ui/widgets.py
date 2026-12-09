@@ -837,3 +837,51 @@ def list_row(
 
 def divider(parent: tk.Misc, pady: int = 4) -> None:
     tk.Frame(parent, bg=COLORS["border"], height=1).pack(fill="x", pady=pady)
+
+
+def expandable_rows(
+    parent: tk.Misc,
+    items: Iterable,
+    render_row: Callable[[tk.Misc, object], object],
+    limit: int = 5,
+    style: str = "ghost",
+) -> tk.Button | None:
+    """Рендерит список и сворачивает его до limit строк с кнопкой «Ещё».
+
+    render_row(holder, item) должен сам создать и упаковать строку внутри holder.
+    Если строк не больше limit, кнопка не добавляется.
+    """
+    items = list(items)
+    box = tk.Frame(parent, bg=COLORS["card"])
+    box.pack(fill="x")
+
+    hidden: list[tk.Frame] = []
+    for index, item in enumerate(items):
+        holder = tk.Frame(box, bg=COLORS["card"])
+        holder.pack(fill="x")
+        render_row(holder, item)
+        if index >= limit:
+            holder.pack_forget()
+            hidden.append(holder)
+
+    if not hidden:
+        return None
+
+    count = len(hidden)
+    expanded = False
+
+    def toggle() -> None:
+        nonlocal expanded
+        expanded = not expanded
+        if expanded:
+            for holder in hidden:
+                holder.pack(fill="x")
+            button.configure(text="Свернуть")
+        else:
+            for holder in hidden:
+                holder.pack_forget()
+            button.configure(text=f"Ещё {count}")
+
+    button = make_button(parent, f"Ещё {count}", toggle, style=style)
+    button.pack(anchor="w", pady=(4, 0))
+    return button

@@ -983,7 +983,7 @@ def treatment_plan(conn: sqlite3.Connection, user_id: int) -> dict:
         WHERE v.user_id = ? AND v.recommendations IS NOT NULL
           AND TRIM(v.recommendations) <> ''
         ORDER BY v.visit_date DESC, v.id DESC
-        LIMIT 4
+        LIMIT 20
         """,
         (user_id,),
     ).fetchall()

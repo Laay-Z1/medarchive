@@ -9,7 +9,15 @@ from ...validators import format_date, human_days
 from ..dialogs import AnalysisDialog, DocumentDialog, PrescriptionDialog, VisitDialog
 from ..forms import show_error
 from ..theme import COLORS, font
-from ..widgets import Card, card_header, draw_icon, empty_state, list_row, make_button
+from ..widgets import (
+    Card,
+    card_header,
+    draw_icon,
+    empty_state,
+    expandable_rows,
+    list_row,
+    make_button,
+)
 from .base import BasePage, stat_row
 
 
@@ -28,8 +36,8 @@ class HomePage(BasePage):
 
     def render(self) -> None:
         counts = repository.dashboard_counts(self.conn, int(self.user["id"]))
-        recent = repository.recent_events(self.conn, int(self.user["id"]), limit=4)
-        upcoming = repository.upcoming_events(self.conn, int(self.user["id"]), limit=4)
+        recent = repository.recent_events(self.conn, int(self.user["id"]), limit=50)
+        upcoming = repository.upcoming_events(self.conn, int(self.user["id"]), limit=50)
         active = repository.list_prescriptions(
             self.conn, int(self.user["id"]), repository.ACTIVE
         )
@@ -83,18 +91,21 @@ class HomePage(BasePage):
         if not events:
             empty_state(card.body, "Пока нет сохранённых событий.")
             return
-        for event in events:
+
+        def render_row(holder: tk.Frame, event: dict) -> None:
             good = event["badge"] in ("Результат", "Заключение", "Документ")
             background = COLORS["green_soft"] if good else COLORS["amber_soft"]
             foreground = COLORS["green"] if good else COLORS["amber"]
             list_row(
-                card.body,
+                holder,
                 title=event["title"],
                 subtitle=f"{format_date(event['date'])} · {event['subtitle']}",
                 icon=event["icon"],
                 badge=(event["badge"], background, foreground),
                 on_click=lambda clicked=event: self._edit_event(clicked),
             )
+
+        expandable_rows(card.body, events, render_row, limit=4)
 
     def _medcard_summary(self, parent: tk.Frame, counts: dict) -> None:
         card = Card(parent, padding=18)
@@ -138,11 +149,12 @@ class HomePage(BasePage):
         if not events:
             empty_state(card.body, "Ближайших событий нет.")
             return
-        for event in events:
+
+        def render_row(holder: tk.Frame, event: dict) -> None:
             days = human_days(event["date"])
             near = days in ("сегодня", "завтра")
             list_row(
-                card.body,
+                holder,
                 title=event["title"],
                 subtitle=f"{format_date(event['date'])} · {event['subtitle']}",
                 icon=event["icon"],
@@ -154,6 +166,8 @@ class HomePage(BasePage):
                 on_click=lambda clicked=event: self._edit_event(clicked),
             )
 
+        expandable_rows(card.body, events, render_row, limit=4)
+
     def _reminders_card(self, parent: tk.Frame, active: list) -> None:
         card = Card(parent, padding=18)
         card.pack(fill="x", pady=(0, 16))
@@ -161,10 +175,11 @@ class HomePage(BasePage):
         if not active:
             empty_state(card.body, "Активных назначений нет.")
             return
-        for row in active[:3]:
+
+        def render_row(holder: tk.Frame, row) -> None:
             end = format_date(row["end_date"], "бессрочно")
             list_row(
-                card.body,
+                holder,
                 title=row["medication_name"],
                 subtitle=f"{row['dose']} · {row['frequency']}",
                 icon="pill",
@@ -173,6 +188,8 @@ class HomePage(BasePage):
                     {"kind": "prescription", "id": int(r["id"])}
                 ),
             )
+
+        expandable_rows(card.body, active, render_row, limit=3)
         make_button(
             card.body,
             "Открыть лекарства",

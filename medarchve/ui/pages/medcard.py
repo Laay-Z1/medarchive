@@ -9,7 +9,13 @@ from ...validators import format_date, today_iso
 from ..dialogs import AnalysisDialog, DiagnosisDialog, DoctorDialog, VisitDialog
 from ..forms import show_error
 from ..theme import COLORS, font
-from ..widgets import Card, card_header, empty_state, list_row, make_button
+from ..widgets import (
+    Card,
+    card_header,
+    empty_state,
+    expandable_rows,
+    list_row,
+)
 from .base import BasePage, stat_row
 
 
@@ -77,14 +83,15 @@ class MedcardPage(BasePage):
         if not diagnoses:
             empty_state(card.body, "Диагнозы пока не добавлены.")
             return
-        for diagnosis in diagnoses:
+
+        def render_row(holder: tk.Frame, diagnosis) -> None:
             subtitle_parts = [format_date(diagnosis["diagnosed_at"])]
             if diagnosis["description"]:
                 subtitle_parts.append(diagnosis["description"])
             if diagnosis["doctor_name"]:
                 subtitle_parts.append(diagnosis["doctor_name"])
             list_row(
-                card.body,
+                holder,
                 title=diagnosis["name"],
                 subtitle=" · ".join(part for part in subtitle_parts if part),
                 icon="plus",
@@ -93,6 +100,8 @@ class MedcardPage(BasePage):
                     ("trash", lambda d=diagnosis: self._delete_diagnosis(d)),
                 ],
             )
+
+        expandable_rows(card.body, diagnoses, render_row, limit=5)
 
     def _analyses(self, parent: tk.Frame) -> None:
         user_id = int(self.user["id"])
@@ -104,13 +113,10 @@ class MedcardPage(BasePage):
             empty_state(card.body, "Результаты анализов пока не добавлены.")
             return
 
-        rows_box = tk.Frame(card.body, bg=COLORS["card"])
-        rows_box.pack(fill="x")
-        hidden_rows: list[tk.Frame] = []
-        for index, analysis in enumerate(analyses):
+        def render_row(holder: tk.Frame, analysis) -> None:
             result = analysis["result"] or "результат ожидается"
-            row = list_row(
-                rows_box,
+            list_row(
+                holder,
                 title=analysis["name"],
                 subtitle=f"{format_date(analysis['analysis_date'])} · {analysis['place'] or 'место не указано'} · {result}",
                 icon="flask",
@@ -119,39 +125,8 @@ class MedcardPage(BasePage):
                     ("trash", lambda a=analysis: self._delete_analysis(a)),
                 ],
             )
-            if index >= 5:
-                row.pack_forget()
-                hidden_rows.append(row)
 
-        if not hidden_rows:
-            return
-
-        expanded = bool(getattr(self, "_analyses_expanded", False))
-        count = len(hidden_rows)
-        if expanded:
-            for row in hidden_rows:
-                row.pack(fill="x", pady=2)
-
-        def toggle() -> None:
-            nonlocal expanded
-            expanded = not expanded
-            self._analyses_expanded = expanded
-            if expanded:
-                for row in hidden_rows:
-                    row.pack(fill="x", pady=2)
-                button.configure(text="Свернуть")
-            else:
-                for row in hidden_rows:
-                    row.pack_forget()
-                button.configure(text=f"Ещё {count}")
-
-        button = make_button(
-            card.body,
-            "Свернуть" if expanded else f"Ещё {count}",
-            toggle,
-            style="ghost",
-        )
-        button.pack(anchor="w", pady=(4, 0))
+        expandable_rows(card.body, analyses, render_row, limit=5)
 
     # -- правая колонка ---------------------------------------------------
 
@@ -164,9 +139,10 @@ class MedcardPage(BasePage):
         if not doctors:
             empty_state(card.body, "Врачи появятся после добавления посещения.")
             return
-        for doctor in doctors:
+
+        def render_row(holder: tk.Frame, doctor) -> None:
             list_row(
-                card.body,
+                holder,
                 title=doctor["full_name"],
                 subtitle=doctor["specialization"],
                 icon="user",
@@ -177,6 +153,8 @@ class MedcardPage(BasePage):
                 ],
             )
 
+        expandable_rows(card.body, doctors, render_row, limit=5)
+
     def _visits(self, parent: tk.Frame) -> None:
         user_id = int(self.user["id"])
         visits = repository.list_visits(self.conn, user_id)
@@ -186,13 +164,14 @@ class MedcardPage(BasePage):
         if not visits:
             empty_state(card.body, "Посещения пока не добавлены.")
             return
-        for visit in visits:
+
+        def render_row(holder: tk.Frame, visit) -> None:
             planned = (visit["visit_date"] or "") >= today_iso()
             subtitle_parts = [format_date(visit["visit_date"]), visit["doctor_name"]]
             if visit["conclusion"]:
                 subtitle_parts.append(visit["conclusion"])
             list_row(
-                card.body,
+                holder,
                 title=visit["doctor_specialization"] or "Посещение врача",
                 subtitle=" · ".join(subtitle_parts),
                 icon="stethoscope",
@@ -205,6 +184,8 @@ class MedcardPage(BasePage):
                 ],
             )
 
+        expandable_rows(card.body, visits, render_row, limit=5)
+
     def _documents(self, parent: tk.Frame) -> None:
         user_id = int(self.user["id"])
         documents = repository.list_documents(self.conn, user_id)
@@ -216,9 +197,10 @@ class MedcardPage(BasePage):
         if not documents:
             empty_state(card.body, "Документы пока не добавлены.")
             return
-        for document in documents[:3]:
+
+        def render_row(holder: tk.Frame, document) -> None:
             list_row(
-                card.body,
+                holder,
                 title=document["doc_type"],
                 subtitle=f"{format_date(document['uploaded_at'])} · {document['description'] or 'без описания'}",
                 icon="document",
@@ -227,6 +209,8 @@ class MedcardPage(BasePage):
                 else None,
                 on_click=lambda: self.go("documents"),
             )
+
+        expandable_rows(card.body, documents, render_row, limit=3)
 
     # -- действия ---------------------------------------------------------
 

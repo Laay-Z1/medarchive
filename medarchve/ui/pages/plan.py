@@ -8,7 +8,15 @@ from ... import repository
 from ...validators import format_date, human_days
 from ..dialogs import AnalysisDialog
 from ..theme import COLORS, font
-from ..widgets import Card, card_header, draw_circle, draw_icon, empty_state, list_row
+from ..widgets import (
+    Card,
+    card_header,
+    draw_circle,
+    draw_icon,
+    empty_state,
+    expandable_rows,
+    list_row,
+)
 from .base import BasePage, stat_row
 
 
@@ -103,14 +111,17 @@ class PlanPage(BasePage):
         if not stages:
             empty_state(card.body, "Этапы лечения пока не запланированы.")
             return
-        for stage in stages:
+
+        def render_row(holder: tk.Frame, stage) -> None:
             list_row(
-                card.body,
+                holder,
                 title=stage["title"],
                 subtitle=stage["subtitle"],
                 icon=stage["icon"],
                 right=format_date(stage["date"]),
             )
+
+        expandable_rows(card.body, stages, render_row, limit=5)
 
     # -- правая колонка ---------------------------------------------------
 
@@ -123,14 +134,17 @@ class PlanPage(BasePage):
         if not examinations:
             empty_state(card.body, "Все обследования завершены.")
             return
-        for analysis in examinations[:5]:
+
+        def render_row(holder: tk.Frame, analysis) -> None:
             list_row(
-                card.body,
+                holder,
                 title=analysis["name"],
                 subtitle=analysis["place"] or "место не указано",
                 icon="flask",
                 right=format_date(analysis["analysis_date"], "без даты"),
             )
+
+        expandable_rows(card.body, examinations, render_row, limit=5)
 
     def _recommendations(self, parent: tk.Frame, recommendations: list) -> None:
         card = Card(parent, padding=18)
@@ -141,12 +155,17 @@ class PlanPage(BasePage):
         if not recommendations:
             empty_state(card.body, "Рекомендаций пока нет.")
             return
-        for index, row in enumerate(recommendations):
-            if index:
-                tk.Frame(card.body, bg=COLORS["border"], height=1).pack(
+
+        rendered = 0
+
+        def render_row(holder: tk.Frame, row) -> None:
+            nonlocal rendered
+            if rendered:
+                tk.Frame(holder, bg=COLORS["border"], height=1).pack(
                     fill="x", pady=7
                 )
-            head = tk.Frame(card.body, bg=COLORS["card"])
+            rendered += 1
+            head = tk.Frame(holder, bg=COLORS["card"])
             head.pack(fill="x")
             tk.Label(
                 head,
@@ -165,7 +184,7 @@ class PlanPage(BasePage):
                 anchor="e",
             ).pack(side="right")
             tk.Label(
-                card.body,
+                holder,
                 text=row["recommendations"],
                 bg=COLORS["card"],
                 fg=COLORS["muted"],
@@ -174,6 +193,8 @@ class PlanPage(BasePage):
                 justify="left",
                 anchor="w",
             ).pack(fill="x", pady=(3, 0))
+
+        expandable_rows(card.body, recommendations, render_row, limit=3)
 
     def _history(self, parent: tk.Frame, plan: dict) -> None:
         card = Card(parent, padding=18)
@@ -206,19 +227,22 @@ class PlanPage(BasePage):
         if not events:
             empty_state(card.body, "История выполнения пуста.")
             return
-        for event in events[:6]:
+
+        def render_row(holder: tk.Frame, event: dict) -> None:
             if event["overdue"]:
                 badge = ("Просрочено", COLORS["red_soft"], COLORS["red"])
             else:
                 badge = ("Выполнено", COLORS["soft"], COLORS["muted"])
             list_row(
-                card.body,
+                holder,
                 title=event["title"],
                 subtitle=event["subtitle"],
                 icon=event["icon"],
                 right=format_date(event["date"]),
                 badge=badge,
             )
+
+        expandable_rows(card.body, events, render_row, limit=6)
 
     # -- действия ---------------------------------------------------------
 

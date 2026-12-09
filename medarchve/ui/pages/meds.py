@@ -9,7 +9,7 @@ from ...validators import format_date
 from ..dialogs import MedicationDialog, PrescriptionDialog
 from ..forms import show_error
 from ..theme import COLORS, font
-from ..widgets import Card, card_header, empty_state, list_row
+from ..widgets import Card, card_header, empty_state, expandable_rows, list_row
 from .base import BasePage, stat_row
 
 STATUS_STYLE = {
@@ -58,8 +58,12 @@ class MedsPage(BasePage):
         if not active and not planned:
             empty_state(card.body, "Активных назначений нет.")
             return
-        for row in active:
-            self._prescription_row(card.body, row)
+
+        def render_active(holder: tk.Frame, row) -> None:
+            self._prescription_row(holder, row)
+
+        expandable_rows(card.body, active, render_active, limit=5)
+
         if planned:
             tk.Label(
                 card.body,
@@ -69,8 +73,11 @@ class MedsPage(BasePage):
                 font=font(9, "bold"),
                 anchor="w",
             ).pack(fill="x", pady=(10, 2))
-            for row in planned:
-                self._prescription_row(card.body, row)
+
+            def render_planned(holder: tk.Frame, row) -> None:
+                self._prescription_row(holder, row)
+
+            expandable_rows(card.body, planned, render_planned, limit=5)
 
     def _completed_card(self, parent: tk.Frame, completed: list) -> None:
         card = Card(parent, padding=18)
@@ -79,8 +86,11 @@ class MedsPage(BasePage):
         if not completed:
             empty_state(card.body, "Завершённых курсов пока нет.")
             return
-        for row in completed:
-            self._prescription_row(card.body, row)
+
+        def render_row(holder: tk.Frame, row) -> None:
+            self._prescription_row(holder, row)
+
+        expandable_rows(card.body, completed, render_row, limit=5)
 
     def _prescription_row(self, parent: tk.Frame, row) -> None:
         status = repository.prescription_status(row)
@@ -108,14 +118,17 @@ class MedsPage(BasePage):
         if not active:
             empty_state(card.body, "Напоминаний нет — активных курсов не найдено.")
             return
-        for row in active[:4]:
+
+        def render_row(holder: tk.Frame, row) -> None:
             list_row(
-                card.body,
+                holder,
                 title=f"Принять: {row['medication_name']}",
                 subtitle=f"{row['dose']} · {row['frequency']}",
                 icon="bell",
                 right=f"до {format_date(row['end_date'], 'бессрочно')}",
             )
+
+        expandable_rows(card.body, active, render_row, limit=4)
 
     def _medications_card(self, parent: tk.Frame, medications: list) -> None:
         card = Card(parent, padding=18)
@@ -124,10 +137,11 @@ class MedsPage(BasePage):
         if not medications:
             empty_state(card.body, "Справочник пуст.")
             return
-        for medication in medications:
+
+        def render_row(holder: tk.Frame, medication) -> None:
             usage = int(medication["prescription_count"])
             list_row(
-                card.body,
+                holder,
                 title=medication["name"],
                 subtitle=medication["description"] or "без описания",
                 icon="pill",
@@ -137,6 +151,8 @@ class MedsPage(BasePage):
                     ("trash", lambda m=medication: self._delete_medication(m)),
                 ],
             )
+
+        expandable_rows(card.body, medications, render_row, limit=5)
 
     def _info_card(self, parent: tk.Frame) -> None:
         card = Card(parent, padding=18)

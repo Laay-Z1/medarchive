@@ -13,7 +13,14 @@ from ...validators import format_date
 from ..dialogs import DocumentDialog
 from ..forms import PlaceholderEntry, show_error, show_info
 from ..theme import COLORS, font
-from ..widgets import Card, card_header, empty_state, list_row, make_button
+from ..widgets import (
+    Card,
+    card_header,
+    empty_state,
+    expandable_rows,
+    list_row,
+    make_button,
+)
 from .base import BasePage, stat_row
 
 
@@ -78,7 +85,7 @@ class DocumentsPage(BasePage):
             )
             return
 
-        for document in visible:
+        def render_row(holder: tk.Frame, document) -> None:
             attachments = [("open", lambda d=document: self._open(d))]
             if document["file_size"]:
                 attachments.append(("download", lambda d=document: self._save(d)))
@@ -89,7 +96,7 @@ class DocumentsPage(BasePage):
             if document["doctor_name"]:
                 subtitle_parts.append(document["doctor_name"])
             list_row(
-                card.body,
+                holder,
                 title=document["doc_type"],
                 subtitle=" · ".join(subtitle_parts),
                 icon="document",
@@ -105,6 +112,13 @@ class DocumentsPage(BasePage):
                     ("trash", lambda d=document: self._delete(d)),
                 ],
             )
+
+        expandable_rows(
+            card.body,
+            visible,
+            render_row,
+            limit=5 if not query else len(visible),
+        )
 
     def _filter_row(self, parent: tk.Frame) -> None:
         row = tk.Frame(parent, bg=COLORS["card"])
