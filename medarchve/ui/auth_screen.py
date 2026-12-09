@@ -72,12 +72,6 @@ class AuthScreen(tk.Frame):
             style="secondary"
         ).pack(fill="x")
 
-        tk.Label(
-            body,
-            text="Демо-доступ: логин demo, пароль demo123",
-            bg=COLORS["card"], fg=COLORS["muted_light"], font=font(8)
-        ).pack(pady=(14, 0))
-
         self.login_entry.focus_set()
         self.login_entry.bind("<Return>", lambda _e: self.do_login())
         self.password_entry.bind("<Return>", lambda _e: self.do_login())

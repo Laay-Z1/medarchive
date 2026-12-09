@@ -394,6 +394,16 @@ def list_analyses(
     ).fetchall()
 
 
+def get_analysis(conn: sqlite3.Connection, user_id: int, analysis_id: int) -> sqlite3.Row:
+    return _require_row(
+        conn.execute(
+            _ANALYSIS_SELECT + " WHERE a.id = ? AND a.user_id = ?",
+            (analysis_id, user_id),
+        ).fetchone(),
+        "Анализ не найден.",
+    )
+
+
 def add_analysis(
     conn: sqlite3.Connection,
     user_id: int,
@@ -651,6 +661,18 @@ def prescription_status(row: sqlite3.Row) -> str:
     if end and end < today:
         return COMPLETED
     return ACTIVE
+
+
+def get_prescription(
+    conn: sqlite3.Connection, user_id: int, prescription_id: int
+) -> sqlite3.Row:
+    return _require_row(
+        conn.execute(
+            _PRESCRIPTION_SELECT + " WHERE p.id = ? AND v.user_id = ?",
+            (prescription_id, user_id),
+        ).fetchone(),
+        "Назначение не найдено.",
+    )
 
 
 def add_prescription(

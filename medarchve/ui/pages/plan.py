@@ -182,12 +182,14 @@ class PlanPage(BasePage):
 
         events: list[dict] = []
         for visit in plan["past_visits"]:
+            overdue = not (visit["conclusion"] or "").strip()
             events.append(
                 {
                     "title": f"Приём: {visit['doctor_name']}",
                     "subtitle": visit["doctor_specialization"],
                     "date": visit["visit_date"],
                     "icon": "stethoscope",
+                    "overdue": overdue,
                 }
             )
         for row in plan["completed"]:
@@ -197,6 +199,7 @@ class PlanPage(BasePage):
                     "subtitle": f"{row['dose']} · {row['frequency']}",
                     "date": row["end_date"],
                     "icon": "pill",
+                    "overdue": False,
                 }
             )
         events.sort(key=lambda item: item["date"] or "", reverse=True)
@@ -204,13 +207,17 @@ class PlanPage(BasePage):
             empty_state(card.body, "История выполнения пуста.")
             return
         for event in events[:6]:
+            if event["overdue"]:
+                badge = ("Просрочено", COLORS["red_soft"], COLORS["red"])
+            else:
+                badge = ("Выполнено", COLORS["soft"], COLORS["muted"])
             list_row(
                 card.body,
                 title=event["title"],
                 subtitle=event["subtitle"],
                 icon=event["icon"],
                 right=format_date(event["date"]),
-                badge=("Выполнено", COLORS["soft"], COLORS["muted"]),
+                badge=badge,
             )
 
     # -- действия ---------------------------------------------------------

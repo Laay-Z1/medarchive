@@ -6,6 +6,8 @@ import tkinter as tk
 
 from ... import repository
 from ...validators import format_date, human_days
+from ..dialogs import AnalysisDialog, DocumentDialog, PrescriptionDialog, VisitDialog
+from ..forms import show_error
 from ..theme import COLORS, font
 from ..widgets import Card, card_header, draw_icon, empty_state, list_row, make_button
 from .base import BasePage, stat_row
@@ -39,6 +41,7 @@ class HomePage(BasePage):
                     "icon": "plus",
                     "value": counts["diagnoses"],
                     "label": "Диагнозы",
+                    "weight": 9,
                     "command": lambda: self.go("medcard"),
                 },
                 {
@@ -57,6 +60,7 @@ class HomePage(BasePage):
                     "icon": "pill",
                     "value": counts["active_prescriptions"],
                     "label": "Активных назначений",
+                    "weight": 13,
                     "command": lambda: self.go("meds"),
                 },
             ],
@@ -89,7 +93,7 @@ class HomePage(BasePage):
                 subtitle=f"{format_date(event['date'])} · {event['subtitle']}",
                 icon=event["icon"],
                 badge=(event["badge"], background, foreground),
-                on_click=lambda page=event["page"]: self.go(page),
+                on_click=lambda clicked=event: self._edit_event(clicked),
             )
 
     def _medcard_summary(self, parent: tk.Frame, counts: dict) -> None:
@@ -147,7 +151,7 @@ class HomePage(BasePage):
                     COLORS["amber_soft"] if near else COLORS["soft"],
                     COLORS["amber"] if near else COLORS["muted"],
                 ),
-                on_click=lambda page=event["page"]: self.go(page),
+                on_click=lambda clicked=event: self._edit_event(clicked),
             )
 
     def _reminders_card(self, parent: tk.Frame, active: list) -> None:
@@ -165,7 +169,9 @@ class HomePage(BasePage):
                 subtitle=f"{row['dose']} · {row['frequency']}",
                 icon="pill",
                 right=f"курс до {end}",
-                on_click=lambda: self.go("meds"),
+                on_click=lambda r=row: self._edit_event(
+                    {"kind": "prescription", "id": int(r["id"])}
+                ),
             )
         make_button(
             card.body,
@@ -173,3 +179,40 @@ class HomePage(BasePage):
             lambda: self.go("meds"),
             style="secondary",
         ).pack(fill="x", pady=(10, 0))
+
+    # -- редактирование события ------------------------------------------
+
+    def _edit_event(self, event: dict) -> None:
+        """Открывает форму редактирования записи, не покидая главную."""
+        user_id = int(self.user["id"])
+        kind = event["kind"]
+        entity_id = int(event["id"])
+
+        try:
+            if kind == "visit":
+                record = repository.get_visit(self.conn, user_id, entity_id)
+            elif kind == "analysis":
+                record = repository.get_analysis(self.conn, user_id, entity_id)
+            elif kind == "document":
+                record = repository.get_document(self.conn, user_id, entity_id)
+            elif kind == "prescription":
+                record = repository.get_prescription(self.conn, user_id, entity_id)
+            else:
+                raise repository.RepositoryError("Не удалось открыть запись.")
+        except repository.RepositoryError as exc:
+            show_error(self, str(exc))
+            return
+
+        if kind == "visit":
+            dialog = VisitDialog(self, self.conn, user_id, visit=record)
+        elif kind == "analysis":
+            dialog = AnalysisDialog(self, self.conn, user_id, analysis=record)
+        elif kind == "document":
+            dialog = DocumentDialog(self, self.conn, user_id, document=record)
+        else:
+            dialog = PrescriptionDialog(
+                self, self.conn, user_id, prescription=record
+            )
+
+        if dialog.show():
+            self.refresh()

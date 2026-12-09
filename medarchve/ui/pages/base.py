@@ -40,17 +40,6 @@ class StatCard(Card):
         draw_circle(circle, 44, COLORS["soft"])
         draw_icon(circle, icon, 23, COLORS["text"], COLORS["soft"], offset_x=10.5, offset_y=10.5)
 
-        text_box = tk.Frame(inner, bg=COLORS["card"])
-        text_box.pack(side="left", fill="x", expand=True)
-        tk.Label(
-            text_box, text=str(value), bg=COLORS["card"], fg=COLORS["text"],
-            font=font(19, "bold"), anchor="w"
-        ).pack(fill="x")
-        tk.Label(
-            text_box, text=label, bg=COLORS["card"], fg=COLORS["muted"],
-            font=font(9), anchor="w", justify="left"
-        ).pack(fill="x")
-
         if command:
             chevron = tk.Canvas(
                 inner, width=16, height=16, bg=COLORS["card"], highlightthickness=0
@@ -60,12 +49,33 @@ class StatCard(Card):
             bind_tree(self, "<Button-1>", lambda _e: command())
             Tooltip(self, "Открыть раздел")
 
+        text_box = tk.Frame(inner, bg=COLORS["card"])
+        text_box.pack(side="left", fill="x", expand=True)
+        tk.Label(
+            text_box, text=str(value), bg=COLORS["card"], fg=COLORS["text"],
+            font=font(19, "bold"), anchor="w"
+        ).pack(fill="x")
+        label_widget = tk.Label(
+            text_box, text=label, bg=COLORS["card"], fg=COLORS["muted"],
+            font=font(9), anchor="w", justify="left"
+        )
+        label_widget.pack(fill="x")
+
+        def _wrap(event: tk.Event) -> None:
+            width = max(event.width, 40)
+            if label_widget.cget("wraplength") != width:
+                label_widget.configure(wraplength=width)
+
+        text_box.bind("<Configure>", _wrap)
+
 
 def stat_row(parent: tk.Misc, items: Iterable[dict]) -> tk.Frame:
     frame = tk.Frame(parent, bg=COLORS["content"])
     frame.pack(fill="x", pady=(0, 16))
     for index, item in enumerate(items):
-        frame.columnconfigure(index, weight=1, uniform="stat")
+        frame.columnconfigure(
+            index, weight=item.get("weight", 10), uniform="stat"
+        )
         card = StatCard(
             frame,
             item["icon"],
