@@ -9,7 +9,7 @@ from ...validators import format_date, today_iso
 from ..dialogs import AnalysisDialog, DiagnosisDialog, DoctorDialog, VisitDialog
 from ..forms import show_error
 from ..theme import COLORS, font
-from ..widgets import Card, card_header, empty_state, list_row
+from ..widgets import Card, card_header, empty_state, list_row, make_button
 from .base import BasePage, stat_row
 
 
@@ -103,10 +103,14 @@ class MedcardPage(BasePage):
         if not analyses:
             empty_state(card.body, "Результаты анализов пока не добавлены.")
             return
-        for analysis in analyses[:5]:
+
+        rows_box = tk.Frame(card.body, bg=COLORS["card"])
+        rows_box.pack(fill="x")
+        hidden_rows: list[tk.Frame] = []
+        for index, analysis in enumerate(analyses):
             result = analysis["result"] or "результат ожидается"
-            list_row(
-                card.body,
+            row = list_row(
+                rows_box,
                 title=analysis["name"],
                 subtitle=f"{format_date(analysis['analysis_date'])} · {analysis['place'] or 'место не указано'} · {result}",
                 icon="flask",
@@ -115,15 +119,39 @@ class MedcardPage(BasePage):
                     ("trash", lambda a=analysis: self._delete_analysis(a)),
                 ],
             )
-        if len(analyses) > 5:
-            tk.Label(
-                card.body,
-                text=f"И ещё {len(analyses) - 5}",
-                bg=COLORS["card"],
-                fg=COLORS["muted_light"],
-                font=font(9),
-                anchor="w",
-            ).pack(fill="x", pady=(6, 0))
+            if index >= 5:
+                row.pack_forget()
+                hidden_rows.append(row)
+
+        if not hidden_rows:
+            return
+
+        expanded = bool(getattr(self, "_analyses_expanded", False))
+        count = len(hidden_rows)
+        if expanded:
+            for row in hidden_rows:
+                row.pack(fill="x", pady=2)
+
+        def toggle() -> None:
+            nonlocal expanded
+            expanded = not expanded
+            self._analyses_expanded = expanded
+            if expanded:
+                for row in hidden_rows:
+                    row.pack(fill="x", pady=2)
+                button.configure(text="Свернуть")
+            else:
+                for row in hidden_rows:
+                    row.pack_forget()
+                button.configure(text=f"Ещё {count}")
+
+        button = make_button(
+            card.body,
+            "Свернуть" if expanded else f"Ещё {count}",
+            toggle,
+            style="ghost",
+        )
+        button.pack(anchor="w", pady=(4, 0))
 
     # -- правая колонка ---------------------------------------------------
 
