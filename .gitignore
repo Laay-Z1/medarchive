@@ -9,3 +9,5 @@ data/*.db-journal
 data/*.db-wal
 data/*.db-shm
 *.log
+build/
+dist/

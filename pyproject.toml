@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "medarchve"
+version = "1.0.0"
+description = "МедАрхив — локальное приложение для хранения личной медицинской истории"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+include = ["medarchve*"]
+
+[tool.setuptools.package-data]
+medarchve = [
+    "schema.sql",
+    "ui/assets/icons/png/*.png",
+    "ui/assets/icons/svg/*.svg",
+]
