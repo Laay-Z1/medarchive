@@ -74,6 +74,15 @@ CREATE TABLE IF NOT EXISTS prescriptions (
     description   TEXT
 );
 
+CREATE TABLE IF NOT EXISTS plan_tasks (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title        TEXT NOT NULL,
+    due_date     TEXT,
+    done         INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1)),
+    completed_at TEXT
+);
+
 CREATE INDEX IF NOT EXISTS idx_visits_user ON visits(user_id);
 CREATE INDEX IF NOT EXISTS idx_visits_doctor ON visits(doctor_id);
 CREATE INDEX IF NOT EXISTS idx_visits_date ON visits(visit_date);
@@ -84,3 +93,5 @@ CREATE INDEX IF NOT EXISTS idx_analyses_visit ON analyses(visit_id);
 CREATE INDEX IF NOT EXISTS idx_documents_visit ON documents(visit_id);
 CREATE INDEX IF NOT EXISTS idx_prescriptions_visit ON prescriptions(visit_id);
 CREATE INDEX IF NOT EXISTS idx_prescriptions_medication ON prescriptions(medication_id);
+CREATE INDEX IF NOT EXISTS idx_tasks_user ON plan_tasks(user_id);
+CREATE INDEX IF NOT EXISTS idx_tasks_due ON plan_tasks(due_date);

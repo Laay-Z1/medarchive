@@ -177,4 +177,19 @@ def seed_demo_data(conn: sqlite3.Connection) -> None:
         documents,
     )
 
+    tasks = [
+        ("Сдать общий анализ крови", _iso(6), 0, None),
+        ("Измерить давление вечером", _iso(0), 0, None),
+        ("Купить витамин D3", _iso(-2), 0, None),
+        ("Записаться на повторный приём", _iso(3), 0, None),
+        ("Пропить курс магния", _iso(-1), 1, _iso(-1)),
+    ]
+    conn.executemany(
+        """
+        INSERT INTO plan_tasks (user_id, title, due_date, done, completed_at)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        [(user_id, title, due, done, completed) for title, due, done, completed in tasks],
+    )
+
     conn.commit()

@@ -887,7 +887,7 @@ def upcoming_events(conn: sqlite3.Connection, user_id: int, limit: int = 4) -> l
                 "title": f"Приём: {row['doctor_name']}",
                 "subtitle": row["doctor_specialization"],
                 "date": row["visit_date"],
-                "page": "plan",
+                "page": "medcard",
             }
         )
 
@@ -918,7 +918,7 @@ def upcoming_events(conn: sqlite3.Connection, user_id: int, limit: int = 4) -> l
                 "title": row["name"],
                 "subtitle": row["place"] or "Обследование",
                 "date": row["analysis_date"],
-                "page": "plan",
+                "page": "medcard",
             }
         )
 
@@ -926,56 +926,144 @@ def upcoming_events(conn: sqlite3.Connection, user_id: int, limit: int = 4) -> l
     return events[:limit]
 
 
-def treatment_plan(conn: sqlite3.Connection, user_id: int) -> dict:
-    """Данные экрана «План лечения»."""
+# ---------------------------------------------------------------------------
+# Задачи плана лечения
+# ---------------------------------------------------------------------------
+
+
+def list_tasks(conn: sqlite3.Connection, user_id: int) -> list[sqlite3.Row]:
+    """Задачи пользователя: сначала активные по сроку, затем выполненные."""
+    return conn.execute(
+        """
+        SELECT * FROM plan_tasks
+        WHERE user_id = ?
+        ORDER BY done ASC,
+                 CASE WHEN done = 0
+                      THEN COALESCE(NULLIF(due_date, ''), '9999-12-31')
+                      ELSE ''
+                 END ASC,
+                 CASE WHEN done = 1 THEN COALESCE(completed_at, '') END DESC,
+                 id DESC
+        """,
+        (user_id,),
+    ).fetchall()
+
+
+def add_task(
+    conn: sqlite3.Connection,
+    user_id: int,
+    title: str,
+    due_date: str | None = None,
+    done: bool = False,
+) -> int:
+    name = validators.require_text(title, "Название задачи", max_len=200)
+    due = validators.parse_date(due_date, "Срок", optional=True)
+    cursor = conn.execute(
+        """
+        INSERT INTO plan_tasks (user_id, title, due_date, done, completed_at)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (
+            user_id,
+            name,
+            due,
+            int(bool(done)),
+            validators.today_iso() if done else None,
+        ),
+    )
+    conn.commit()
+    return int(cursor.lastrowid)
+
+
+def update_task(
+    conn: sqlite3.Connection,
+    user_id: int,
+    task_id: int,
+    title: str,
+    due_date: str | None = None,
+) -> None:
+    name = validators.require_text(title, "Название задачи", max_len=200)
+    due = validators.parse_date(due_date, "Срок", optional=True)
+    cursor = conn.execute(
+        "UPDATE plan_tasks SET title = ?, due_date = ? WHERE id = ? AND user_id = ?",
+        (name, due, task_id, user_id),
+    )
+    if cursor.rowcount == 0:
+        raise NotFoundError("Задача не найдена.")
+    conn.commit()
+
+
+def delete_task(conn: sqlite3.Connection, user_id: int, task_id: int) -> None:
+    cursor = conn.execute(
+        "DELETE FROM plan_tasks WHERE id = ? AND user_id = ?", (task_id, user_id)
+    )
+    if cursor.rowcount == 0:
+        raise NotFoundError("Задача не найдена.")
+    conn.commit()
+
+
+def toggle_task(conn: sqlite3.Connection, user_id: int, task_id: int) -> bool:
+    """Переключает задачу между «выполнена» и «активна», возвращает новое состояние."""
+    row = _require_row(
+        conn.execute(
+            "SELECT done FROM plan_tasks WHERE id = ? AND user_id = ?",
+            (task_id, user_id),
+        ).fetchone(),
+        "Задача не найдена.",
+    )
+    done = not bool(row["done"])
+    conn.execute(
+        "UPDATE plan_tasks SET done = ?, completed_at = ? WHERE id = ? AND user_id = ?",
+        (
+            int(done),
+            validators.today_iso() if done else None,
+            task_id,
+            user_id,
+        ),
+    )
+    conn.commit()
+    return done
+
+
+def task_stats(conn: sqlite3.Connection, user_id: int) -> dict:
+    """Счётчики для верхних карточек: активные, выполненные, просроченные."""
     today = validators.today_iso()
-    upcoming_visits = list_visits(conn, user_id, upcoming=True)
-    active = list_prescriptions(conn, user_id, ACTIVE)
-    completed = list_prescriptions(conn, user_id, COMPLETED)
-    past_visits = [row for row in list_visits(conn, user_id) if (row["visit_date"] or "") < today]
+    row = conn.execute(
+        """
+        SELECT
+            COUNT(*) AS total,
+            COALESCE(SUM(CASE WHEN done = 0 THEN 1 ELSE 0 END), 0) AS active,
+            COALESCE(SUM(CASE WHEN done = 1 THEN 1 ELSE 0 END), 0) AS done,
+            COALESCE(SUM(
+                CASE WHEN done = 0 AND due_date <> '' AND due_date < ?
+                     THEN 1 ELSE 0 END
+            ), 0) AS overdue,
+            MIN(
+                CASE WHEN done = 0 AND due_date <> '' AND due_date >= ?
+                     THEN due_date END
+            ) AS nearest
+        FROM plan_tasks
+        WHERE user_id = ?
+        """,
+        (today, today, user_id),
+    ).fetchone()
+    total = int(row["total"] or 0)
+    done = int(row["done"] or 0)
+    return {
+        "total": total,
+        "active": int(row["active"] or 0),
+        "done": done,
+        "overdue": int(row["overdue"] or 0),
+        "nearest": row["nearest"],
+        "percent": int(round(done * 100 / total)) if total else 0,
+    }
 
-    stages: list[dict] = []
-    for row in upcoming_visits:
-        stages.append(
-            {
-                "title": f"Приём: {row['doctor_name']}",
-                "subtitle": row["doctor_specialization"],
-                "date": row["visit_date"],
-                "icon": "stethoscope",
-            }
-        )
-    for row in active:
-        if row["end_date"] and row["end_date"] >= today:
-            stages.append(
-                {
-                    "title": f"Завершение курса: {row['medication_name']}",
-                    "subtitle": f"{row['dose']} · {row['frequency']}",
-                    "date": row["end_date"],
-                    "icon": "pill",
-                }
-            )
-    for row in conn.execute(
-        _ANALYSIS_SELECT
-        + " WHERE a.user_id = ? AND a.analysis_date >= ? ORDER BY a.analysis_date ASC",
-        (user_id, today),
-    ).fetchall():
-        stages.append(
-            {
-                "title": row["name"],
-                "subtitle": row["place"] or "Обследование",
-                "date": row["analysis_date"],
-                "icon": "flask",
-            }
-        )
-    stages.sort(key=lambda item: item["date"] or "9999-12-31")
 
-    examinations = [
-        row
-        for row in list_analyses(conn, user_id)
-        if not (row["result"] or "").strip()
-    ]
-
-    recommendations = conn.execute(
+def list_recommendations(
+    conn: sqlite3.Connection, user_id: int, limit: int = 20
+) -> list[sqlite3.Row]:
+    """Рекомендации врачей из посещений пользователя."""
+    return conn.execute(
         """
         SELECT v.id, v.visit_date, v.recommendations, d.full_name AS doctor_name
         FROM visits v
@@ -983,22 +1071,10 @@ def treatment_plan(conn: sqlite3.Connection, user_id: int) -> dict:
         WHERE v.user_id = ? AND v.recommendations IS NOT NULL
           AND TRIM(v.recommendations) <> ''
         ORDER BY v.visit_date DESC, v.id DESC
-        LIMIT 20
+        LIMIT ?
         """,
-        (user_id,),
+        (user_id, limit),
     ).fetchall()
-
-    return {
-        "upcoming_visits": upcoming_visits,
-        "stages": stages,
-        "examinations": examinations,
-        "recommendations": recommendations,
-        "active": active,
-        "completed": completed,
-        "past_visits": past_visits,
-        "overdue": visits_without_conclusion(conn, user_id),
-        "nearest": stages[0]["date"] if stages else None,
-    }
 
 
 def only_doctors_of_user(conn: sqlite3.Connection, user_id: int) -> list[sqlite3.Row]:

@@ -145,7 +145,7 @@ class HomePage(BasePage):
     def _upcoming_card(self, parent: tk.Frame, events: list[dict]) -> None:
         card = Card(parent, padding=18)
         card.pack(fill="x", pady=(0, 16))
-        card_header(card.body, "Ближайшие события", "Все →", lambda: self.go("plan"))
+        card_header(card.body, "Ближайшие события", "Медкарта →", lambda: self.go("medcard"))
         if not events:
             empty_state(card.body, "Ближайших событий нет.")
             return

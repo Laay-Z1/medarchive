@@ -436,6 +436,50 @@ class PrescriptionDialog(FormDialog):
         self.destroy()
 
 
+class TaskDialog(FormDialog):
+    def __init__(self, parent: tk.Misc, conn, user_id: int, task=None):
+        super().__init__(
+            parent,
+            "Редактирование задачи" if task else "Новая задача",
+            "Задача — это дело по лечению: сдать анализ, записаться к врачу, "
+            "начать курс. Срок можно не указывать.",
+            width=520,
+        )
+        self.conn = conn
+        self.user_id = user_id
+        self.task_id = int(task["id"]) if task else None
+
+        self.title_entry = form_entry(self.form, task["title"] if task else "")
+        self.add_field(
+            "Что нужно сделать",
+            self.title_entry,
+            "например, сдать анализ крови",
+            required=True,
+        )
+
+        self.due_entry = form_entry(
+            self.form,
+            format_date(task["due_date"], "")
+            if task and task["due_date"]
+            else "",
+        )
+        self.add_field("Срок", self.due_entry, "необязательно, ДД.ММ.ГГГГ")
+
+    def on_submit(self) -> None:
+        data = dict(
+            title=self.title_entry.get(),
+            due_date=self.due_entry.get(),
+        )
+        if self.task_id is None:
+            self.result = repository.add_task(self.conn, self.user_id, **data)
+        else:
+            repository.update_task(
+                self.conn, self.user_id, self.task_id, **data
+            )
+            self.result = self.task_id
+        self.destroy()
+
+
 class DocumentDialog(FormDialog):
     def __init__(self, parent: tk.Misc, conn, user_id: int, document=None):
         super().__init__(
