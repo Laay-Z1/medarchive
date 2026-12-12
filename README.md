@@ -142,12 +142,12 @@ SVG напрямую, из них заранее собраны прозрачн
 ## Тесты
 
 Тесты вынесены в отдельный проект
-[`medarchive-tests`](https://github.com/Laay-Z1/medarchive-tests): он
+[`medarchive-tests`](https://github.com/yweellp/medarchive-tests): он
 устанавливает приложение как зависимость и проверяет его публичное поведение
 на собственной временной базе SQLite. В репозитории приложения тестов нет.
 
 ```bash
-git clone https://github.com/Laay-Z1/medarchive-tests.git
+git clone https://github.com/yweellp/medarchive-tests.git
 cd medarchive-tests
 python -m pip install -r requirements.txt
 python -m pip install -e ../medarchive
