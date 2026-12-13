@@ -6,7 +6,9 @@
 
 from __future__ import annotations
 
+import re
 import sqlite3
+from datetime import date, datetime
 
 from . import validators
 from .validators import ValidationError
@@ -14,6 +16,26 @@ from .validators import ValidationError
 ACTIVE = "active"
 PLANNED = "planned"
 COMPLETED = "completed"
+
+INTAKE_TAKEN = "taken"
+INTAKE_DUE = "due"
+INTAKE_MISSED = "missed"
+INTAKE_UPCOMING = "upcoming"
+
+# Время приёма по умолчанию для типичной кратности.
+INTAKE_SLOTS = {
+    1: ("09:00",),
+    2: ("09:00", "21:00"),
+    3: ("09:00", "15:00", "21:00"),
+    4: ("09:00", "13:00", "17:00", "21:00"),
+}
+
+_TIME_RE = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)\b")
+_COUNT_RE = re.compile(r"(\d+)\s*(?:раз|раза|р\b)", re.IGNORECASE)
+_SLOT_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+# Сколько времени даётся на приём, прежде чем он считается пропущенным.
+DUE_WINDOW_MINUTES = 120
 
 
 class RepositoryError(RuntimeError):
@@ -776,6 +798,222 @@ def delete_prescription(
     _own_prescription(conn, user_id, prescription_id)
     conn.execute("DELETE FROM prescriptions WHERE id = ?", (prescription_id,))
     conn.commit()
+
+
+# ---------------------------------------------------------------------------
+# Напоминания о приёме
+# ---------------------------------------------------------------------------
+
+
+def _minutes(value: str) -> int:
+    hours, minutes = value.split(":")
+    return int(hours) * 60 + int(minutes)
+
+
+def parse_intake_times(frequency: str) -> list[str]:
+    """Время приёма из текста кратности.
+
+    «2 раза в день» → 09:00 и 21:00, «08:00 и 20:00» → указанное время.
+    """
+    text = (frequency or "").strip()
+    explicit = sorted(
+        {f"{int(hours):02d}:{int(minutes):02d}" for hours, minutes in _TIME_RE.findall(text)}
+    )
+    if explicit:
+        return explicit
+
+    match = _COUNT_RE.search(text)
+    count = int(match.group(1)) if match else 1
+    count = max(1, min(count, 6))
+    if count in INTAKE_SLOTS:
+        return list(INTAKE_SLOTS[count])
+
+    step = (14 * 60) // (count - 1)
+    return [
+        f"{(8 * 60 + index * step) // 60:02d}:{(8 * 60 + index * step) % 60:02d}"
+        for index in range(count)
+    ]
+
+
+def today_schedule(
+    conn: sqlite3.Connection,
+    user_id: int,
+    on_date: str | None = None,
+    now: str | None = None,
+) -> list[dict]:
+    """Расписание приёмов на день: время, лекарство и статус отметки."""
+    day = on_date or validators.today_iso()
+    current = now or datetime.now().strftime("%H:%M")
+    today = validators.today_iso()
+
+    rows = conn.execute(
+        _PRESCRIPTION_SELECT
+        + """
+        WHERE v.user_id = ? AND p.start_date <= ?
+          AND (p.end_date IS NULL OR p.end_date >= ?)
+        ORDER BY p.id
+        """,
+        (user_id, day, day),
+    ).fetchall()
+
+    taken = {
+        (int(row["prescription_id"]), row["slot_time"]): row["taken_at"]
+        for row in conn.execute(
+            """
+            SELECT il.prescription_id, il.slot_time, il.taken_at
+            FROM intake_log il
+            JOIN prescriptions p ON p.id = il.prescription_id
+            JOIN visits v ON v.id = p.visit_id
+            WHERE v.user_id = ? AND il.intake_date = ?
+            """,
+            (user_id, day),
+        ).fetchall()
+    }
+
+    week_day = date.fromisoformat(day).weekday()
+    schedule: list[dict] = []
+    for row in rows:
+        frequency = row["frequency"] or ""
+        # Курс «раз в неделю» напоминает только в день начала, по дням недели.
+        if "недел" in frequency.lower():
+            if date.fromisoformat(row["start_date"]).weekday() != week_day:
+                continue
+
+        for slot in parse_intake_times(frequency):
+            taken_at = taken.get((int(row["id"]), slot))
+            if taken_at is not None:
+                status = INTAKE_TAKEN
+            elif day < today:
+                status = INTAKE_MISSED
+            elif day > today:
+                status = INTAKE_UPCOMING
+            elif _minutes(slot) <= _minutes(current):
+                late = _minutes(current) - _minutes(slot)
+                status = INTAKE_DUE if late <= DUE_WINDOW_MINUTES else INTAKE_MISSED
+            else:
+                status = INTAKE_UPCOMING
+
+            schedule.append(
+                {
+                    "prescription_id": int(row["id"]),
+                    "medication_name": row["medication_name"],
+                    "dose": row["dose"],
+                    "frequency": frequency,
+                    "time": slot,
+                    "status": status,
+                    "taken_at": taken_at,
+                }
+            )
+
+    schedule.sort(key=lambda item: (item["time"], item["medication_name"]))
+    return schedule
+
+
+def intake_stats(
+    conn: sqlite3.Connection,
+    user_id: int,
+    on_date: str | None = None,
+    now: str | None = None,
+) -> dict:
+    """Счётчики приёмов на день для сводок и главной страницы."""
+    schedule = today_schedule(conn, user_id, on_date, now)
+    total = len(schedule)
+    taken = sum(1 for item in schedule if item["status"] == INTAKE_TAKEN)
+    stats = {
+        "total": total,
+        "taken": taken,
+        "due": sum(1 for item in schedule if item["status"] == INTAKE_DUE),
+        "missed": sum(1 for item in schedule if item["status"] == INTAKE_MISSED),
+        "upcoming": sum(1 for item in schedule if item["status"] == INTAKE_UPCOMING),
+        "percent": round(taken * 100 / total) if total else 0,
+        "next_time": None,
+    }
+    for status in (INTAKE_DUE, INTAKE_UPCOMING):
+        nearest = next((item["time"] for item in schedule if item["status"] == status), None)
+        if nearest is not None:
+            stats["next_time"] = nearest
+            break
+    return stats
+
+
+def _normalize_slot(slot_time: str) -> str:
+    value = (slot_time or "").strip()
+    if not _SLOT_RE.match(value):
+        raise ValidationError("Время приёма должно быть в формате ЧЧ:ММ.")
+    return value
+
+
+def mark_intake(
+    conn: sqlite3.Connection,
+    user_id: int,
+    prescription_id: int,
+    slot_time: str,
+    intake_date: str | None = None,
+) -> None:
+    """Отмечает приём лекарства. Повторная отметка не создаёт дубль."""
+    _own_prescription(conn, user_id, prescription_id)
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO intake_log (prescription_id, intake_date, slot_time)
+        VALUES (?, ?, ?)
+        """,
+        (prescription_id, intake_date or validators.today_iso(), _normalize_slot(slot_time)),
+    )
+    conn.commit()
+
+
+def unmark_intake(
+    conn: sqlite3.Connection,
+    user_id: int,
+    prescription_id: int,
+    slot_time: str,
+    intake_date: str | None = None,
+) -> None:
+    """Снимает отметку о приёме, возвращая слот в расписание."""
+    _own_prescription(conn, user_id, prescription_id)
+    conn.execute(
+        """
+        DELETE FROM intake_log
+        WHERE prescription_id = ? AND intake_date = ? AND slot_time = ?
+        """,
+        (prescription_id, intake_date or validators.today_iso(), _normalize_slot(slot_time)),
+    )
+    conn.commit()
+
+
+def toggle_intake(
+    conn: sqlite3.Connection,
+    user_id: int,
+    prescription_id: int,
+    slot_time: str,
+    intake_date: str | None = None,
+) -> bool:
+    """Переключает отметку приёма. Возвращает True, если приём отмечен."""
+    slot = _normalize_slot(slot_time)
+    day = intake_date or validators.today_iso()
+    row = conn.execute(
+        """
+        SELECT 1 FROM intake_log
+        WHERE prescription_id = ? AND intake_date = ? AND slot_time = ?
+        """,
+        (prescription_id, day, slot),
+    ).fetchone()
+    if row is not None:
+        unmark_intake(conn, user_id, prescription_id, slot, day)
+        return False
+    mark_intake(conn, user_id, prescription_id, slot, day)
+    return True
+
+
+def due_intakes(
+    conn: sqlite3.Connection, user_id: int, now: str | None = None
+) -> list[dict]:
+    """Приёмы, время которых наступило, а отметки ещё нет."""
+    return [
+        item
+        for item in today_schedule(conn, user_id, now=now)
+        if item["status"] == INTAKE_DUE
+    ]
 
 
 # ---------------------------------------------------------------------------

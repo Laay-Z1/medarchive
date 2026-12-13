@@ -154,6 +154,20 @@ def seed_demo_data(conn: sqlite3.Connection) -> None:
         ],
     )
 
+    # Утренний приём магния уже отмечен — на странице видно прогресс за день.
+    today = date.today().isoformat()
+    conn.execute(
+        """
+        INSERT INTO intake_log (prescription_id, intake_date, slot_time)
+        SELECT p.id, ?, '09:00'
+        FROM prescriptions p
+        JOIN visits v ON v.id = p.visit_id
+        WHERE v.user_id = ? AND p.medication_id = ?
+          AND p.start_date <= ? AND (p.end_date IS NULL OR p.end_date >= ?)
+        """,
+        (today, user_id, medication_ids["Магний B6"], today, today),
+    )
+
     doc_text = (
         "МЕДИЦИНСКИЙ ДОКУМЕНТ\n"
         "Результат лабораторного исследования\n"

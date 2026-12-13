@@ -1,6 +1,6 @@
 -- Схема базы данных приложения «МедАрхив».
--- Восемь таблиц по техническому заданию. Идентификаторы английские,
--- соответствие полям ТЗ описано в README.
+-- Основные таблицы по техническому заданию и служебные таблицы приложения.
+-- Идентификаторы английские, соответствие полям ТЗ описано в README.
 
 CREATE TABLE IF NOT EXISTS users (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -93,5 +93,16 @@ CREATE INDEX IF NOT EXISTS idx_analyses_visit ON analyses(visit_id);
 CREATE INDEX IF NOT EXISTS idx_documents_visit ON documents(visit_id);
 CREATE INDEX IF NOT EXISTS idx_prescriptions_visit ON prescriptions(visit_id);
 CREATE INDEX IF NOT EXISTS idx_prescriptions_medication ON prescriptions(medication_id);
+CREATE TABLE IF NOT EXISTS intake_log (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    prescription_id INTEGER NOT NULL REFERENCES prescriptions(id) ON DELETE CASCADE,
+    intake_date     TEXT NOT NULL,
+    slot_time       TEXT NOT NULL,
+    taken_at        TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (prescription_id, intake_date, slot_time)
+);
+
 CREATE INDEX IF NOT EXISTS idx_tasks_user ON plan_tasks(user_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_due ON plan_tasks(due_date);
+CREATE INDEX IF NOT EXISTS idx_intake_prescription ON intake_log(prescription_id);
+CREATE INDEX IF NOT EXISTS idx_intake_date ON intake_log(intake_date);
