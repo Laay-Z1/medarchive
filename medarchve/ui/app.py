@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import messagebox
 
 from .auth_screen import AuthScreen
+from .notify import ReminderNotifier
 from .pages import PAGES
 from .theme import COLORS, font, init_styles
 from .widgets import Avatar, Icon, draw_icon, initials, rounded_rect
@@ -161,6 +162,7 @@ class MedArchiveApp(tk.Tk):
         self.conn = conn
         self.current_user = None
         self.screen: tk.Frame | None = None
+        self.notifier: ReminderNotifier | None = None
 
         self.title("МедАрхив — личная медицинская история")
         self.configure(bg=COLORS["content"])
@@ -191,14 +193,21 @@ class MedArchiveApp(tk.Tk):
     def on_login(self, user) -> None:
         self.current_user = user
         self._swap(MainScreen(self, self))
+        self.notifier = ReminderNotifier(self, self.conn, int(user["id"]))
 
     def logout(self) -> None:
+        if self.notifier is not None:
+            self.notifier.stop()
+            self.notifier = None
         if self.screen is not None:
             self.screen.destroy()
             self.screen = None
         self.show_auth()
 
     def _on_close(self) -> None:
+        if self.notifier is not None:
+            self.notifier.stop()
+            self.notifier = None
         try:
             self.conn.close()
         finally:
