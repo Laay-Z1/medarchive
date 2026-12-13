@@ -8,7 +8,7 @@ from ... import repository
 from ...validators import format_date
 from ..dialogs import MedicationDialog, PrescriptionDialog
 from ..forms import show_error
-from ..theme import COLORS, font
+from ..theme import COLORS, INTAKE_BADGES, font
 from ..widgets import Card, card_header, empty_state, expandable_rows, list_row
 from .base import BasePage, stat_row
 
@@ -31,21 +31,31 @@ class MedsPage(BasePage):
         planned = [row for row in prescriptions if repository.prescription_status(row) == repository.PLANNED]
         completed = [row for row in prescriptions if repository.prescription_status(row) == repository.COMPLETED]
         medications = repository.list_medications(self.conn)
+        schedule = repository.today_schedule(self.conn, user_id)
+        intake = repository.intake_stats(self.conn, user_id)
 
         stat_row(
             self.content,
             [
                 {"icon": "pill", "value": len(active), "label": "Активные назначения"},
-                {"icon": "check", "value": len(completed), "label": "Завершённые курсы"},
-                {"icon": "clock", "value": len(planned), "label": "Запланировано"},
-                {"icon": "pill", "value": len(medications), "label": "Всего препаратов"},
+                {
+                    "icon": "check",
+                    "value": f"{intake['taken']}/{intake['total']}",
+                    "label": "Принято сегодня",
+                },
+                {"icon": "clock", "value": intake["missed"], "label": "Пропущено сегодня"},
+                {
+                    "icon": "bell",
+                    "value": intake["next_time"] or "—",
+                    "label": "Ближайший приём",
+                },
             ],
         )
 
         left, right = self.two_columns()
         self._active_card(left, active, planned)
         self._completed_card(left, completed)
-        self._reminders_card(right, active)
+        self._reminders_card(right, schedule, intake)
         self._medications_card(right, medications)
         self._info_card(right)
 
@@ -111,24 +121,56 @@ class MedsPage(BasePage):
 
     # -- правая колонка ---------------------------------------------------
 
-    def _reminders_card(self, parent: tk.Frame, active: list) -> None:
+    def _reminders_card(self, parent: tk.Frame, schedule: list, intake: dict) -> None:
         card = Card(parent, padding=18)
         card.pack(fill="x", pady=(0, 16))
-        card_header(card.body, "Напоминания о приёме")
-        if not active:
-            empty_state(card.body, "Напоминаний нет — активных курсов не найдено.")
+        card_header(card.body, "Расписание на сегодня")
+        if not schedule:
+            empty_state(card.body, "На сегодня приёмов нет — активных курсов не найдено.")
             return
 
-        def render_row(holder: tk.Frame, row) -> None:
+        self._progress(card.body, intake)
+
+        def render_row(holder: tk.Frame, item: dict) -> None:
+            label = INTAKE_BADGES[item["status"]]
             list_row(
                 holder,
-                title=f"Принять: {row['medication_name']}",
-                subtitle=f"{row['dose']} · {row['frequency']}",
+                title=f"{item['time']} · {item['medication_name']}",
+                subtitle=f"{item['dose']} · {item['frequency']}",
                 icon="bell",
-                right=f"до {format_date(row['end_date'], 'бессрочно')}",
+                badge=label,
+                on_click=lambda i=item: self._toggle_intake(i),
             )
 
-        expandable_rows(card.body, active, render_row, limit=4)
+        expandable_rows(card.body, schedule, render_row, limit=6)
+        tk.Label(
+            card.body,
+            text="Нажмите на строку, чтобы отметить приём.",
+            bg=COLORS["card"],
+            fg=COLORS["muted_light"],
+            font=font(9),
+            anchor="w",
+        ).pack(fill="x", pady=(8, 0))
+
+    def _progress(self, parent: tk.Misc, intake: dict) -> None:
+        wrap = tk.Frame(parent, bg=COLORS["card"])
+        wrap.pack(fill="x", pady=(0, 6))
+
+        track = tk.Frame(wrap, bg=COLORS["soft"], height=8)
+        track.pack(fill="x")
+        track.pack_propagate(False)
+        if intake["total"]:
+            fill = tk.Frame(track, bg=COLORS["green"])
+            fill.place(x=0, y=0, relwidth=intake["taken"] / intake["total"], relheight=1)
+
+        tk.Label(
+            wrap,
+            text=f"Принято {intake['taken']} из {intake['total']} · {intake['percent']}%",
+            bg=COLORS["card"],
+            fg=COLORS["muted"],
+            font=font(9),
+            anchor="w",
+        ).pack(fill="x", pady=(4, 0))
 
     def _medications_card(self, parent: tk.Frame, medications: list) -> None:
         card = Card(parent, padding=18)
@@ -163,7 +205,8 @@ class MedsPage(BasePage):
             text=(
                 "Соблюдайте дозировку и расписание, указанные врачом. "
                 "Изменяйте назначения только после консультации со специалистом. "
-                "Активные курсы автоматически завершаются по дате окончания."
+                "Активные курсы автоматически завершаются по дате окончания. "
+                "Напоминания работают, пока приложение открыто."
             ),
             bg=COLORS["card"],
             fg=COLORS["muted"],
@@ -174,6 +217,19 @@ class MedsPage(BasePage):
         ).pack(fill="x")
 
     # -- действия ---------------------------------------------------------
+
+    def _toggle_intake(self, item: dict) -> None:
+        try:
+            repository.toggle_intake(
+                self.conn,
+                int(self.user["id"]),
+                int(item["prescription_id"]),
+                item["time"],
+            )
+        except repository.RepositoryError as exc:
+            show_error(self, str(exc))
+            return
+        self.refresh()
 
     def _add(self) -> None:
         dialog = PrescriptionDialog(self, self.conn, int(self.user["id"]))

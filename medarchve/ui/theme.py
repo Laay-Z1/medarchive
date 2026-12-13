@@ -31,6 +31,14 @@ COLORS = {
     "white": "#FFFFFF",
 }
 
+# Подписи и цвета отметок о приёме лекарств.
+INTAKE_BADGES = {
+    "taken": ("Принято", COLORS["green_soft"], COLORS["green"]),
+    "due": ("Пора принять", COLORS["amber_soft"], COLORS["amber"]),
+    "missed": ("Пропущено", COLORS["red_soft"], COLORS["red"]),
+    "upcoming": ("Ожидается", COLORS["soft"], COLORS["muted"]),
+}
+
 
 def font(size: int = 10, weight: str = "normal", family: str = FONT_FAMILY) -> tuple:
     return (family, size, weight)

@@ -8,7 +8,7 @@ from ... import repository
 from ...validators import format_date, human_days
 from ..dialogs import AnalysisDialog, DocumentDialog, PrescriptionDialog, VisitDialog
 from ..forms import show_error
-from ..theme import COLORS, font
+from ..theme import COLORS, INTAKE_BADGES, font
 from ..widgets import (
     Card,
     card_header,
@@ -38,9 +38,6 @@ class HomePage(BasePage):
         counts = repository.dashboard_counts(self.conn, int(self.user["id"]))
         recent = repository.recent_events(self.conn, int(self.user["id"]), limit=50)
         upcoming = repository.upcoming_events(self.conn, int(self.user["id"]), limit=50)
-        active = repository.list_prescriptions(
-            self.conn, int(self.user["id"]), repository.ACTIVE
-        )
 
         stat_row(
             self.content,
@@ -78,7 +75,7 @@ class HomePage(BasePage):
         self._recent_card(left, recent)
         self._medcard_summary(left, counts)
         self._upcoming_card(right, upcoming)
-        self._reminders_card(right, active)
+        self._reminders_card(right)
 
     # -- блоки ------------------------------------------------------------
 
@@ -168,28 +165,54 @@ class HomePage(BasePage):
 
         expandable_rows(card.body, events, render_row, limit=4)
 
-    def _reminders_card(self, parent: tk.Frame, active: list) -> None:
+    def _reminders_card(self, parent: tk.Frame) -> None:
         card = Card(parent, padding=18)
         card.pack(fill="x", pady=(0, 16))
-        card_header(card.body, "Напоминания", "Все →", lambda: self.go("meds"))
-        if not active:
-            empty_state(card.body, "Активных назначений нет.")
-            return
+        card_header(
+            card.body,
+            "Напоминания о приёме",
+            "Расписание →",
+            lambda: self.go("meds"),
+        )
 
-        def render_row(holder: tk.Frame, row) -> None:
-            end = format_date(row["end_date"], "бессрочно")
-            list_row(
-                holder,
-                title=row["medication_name"],
-                subtitle=f"{row['dose']} · {row['frequency']}",
-                icon="pill",
-                right=f"курс до {end}",
-                on_click=lambda r=row: self._edit_event(
-                    {"kind": "prescription", "id": int(r["id"])}
-                ),
-            )
+        user_id = int(self.user["id"])
+        schedule = repository.today_schedule(self.conn, user_id)
+        intake = repository.intake_stats(self.conn, user_id)
 
-        expandable_rows(card.body, active, render_row, limit=3)
+        if not schedule:
+            empty_state(card.body, "На сегодня приёмов нет.")
+        else:
+            if intake["due"]:
+                summary = (
+                    f"Пора принять: {intake['due']} · "
+                    f"принято {intake['taken']} из {intake['total']}"
+                )
+            else:
+                summary = f"Сегодня принято {intake['taken']} из {intake['total']}"
+                if intake["next_time"]:
+                    summary += f" · ближайший приём {intake['next_time']}"
+
+            tk.Label(
+                card.body,
+                text=summary,
+                bg=COLORS["card"],
+                fg=COLORS["muted"],
+                font=font(9),
+                anchor="w",
+            ).pack(fill="x", pady=(0, 6))
+
+            def render_row(holder: tk.Frame, item: dict) -> None:
+                list_row(
+                    holder,
+                    title=f"{item['time']} · {item['medication_name']}",
+                    subtitle=f"{item['dose']} · {item['frequency']}",
+                    icon="bell",
+                    badge=INTAKE_BADGES[item["status"]],
+                    on_click=lambda: self.go("meds"),
+                )
+
+            expandable_rows(card.body, schedule, render_row, limit=3)
+
         make_button(
             card.body,
             "Открыть лекарства",
