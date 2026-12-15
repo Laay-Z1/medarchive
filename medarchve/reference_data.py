@@ -14,7 +14,6 @@ MEDICATIONS = [
     ("Парацетамол", "500 мг. Жаропонижающее и обезболивающее средство."),
 ]
 
-
 def seed_medications(conn: sqlite3.Connection) -> None:
     """Заполняет справочник лекарств, если он пуст."""
     row = conn.execute("SELECT COUNT(*) AS cnt FROM medications").fetchone()
