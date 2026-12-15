@@ -91,6 +91,8 @@ def parse_date(
         raise ValidationError(f"Поле «{field}» должно быть датой в формате ДД.ММ.ГГГГ.")
     if not_future and parsed > date.today():
         raise ValidationError(f"«{field}» не может быть позже сегодняшнего дня.")
+    if parsed.year < 1900:
+        raise ValidationError(f"Поле «{field}» указано некорректно.")
     return parsed.isoformat()
 
 
