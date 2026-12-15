@@ -1,7 +1,6 @@
 """Справочник лекарственных препаратов, доступный сразу после установки."""
 
 from __future__ import annotations
-
 import sqlite3
 
 MEDICATIONS = [
