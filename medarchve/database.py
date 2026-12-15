@@ -6,6 +6,7 @@ import os
 import sqlite3
 from pathlib import Path
 
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DB_PATH = PROJECT_ROOT / "data" / "medarchve.db"
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
